@@ -1,0 +1,137 @@
+export type Lang = 'en' | 'ar' | 'fr' | 'arabizi'
+
+export type NavKey = 'daily' | 'duel' | 'leaderboard' | 'profile'
+
+export type RunStats = {
+  wpm: number
+  netCpm: number
+  rawCpm: number
+  accuracy: number
+  consistency: number
+  seconds: number
+  /** One flag per 5-second bucket: true = within 10% of your average speed. */
+  grid: boolean[]
+}
+
+export type RunMode = 'daily' | 'duel'
+
+export type Outcome = 'win' | 'loss'
+
+export type LastRun = {
+  mode: RunMode
+  stats: RunStats
+  outcome?: Outcome
+}
+
+export type LangMeta = {
+  id: Lang
+  label: string
+  native: string
+  dir: 'ltr' | 'rtl'
+}
+
+export type LeaderRow = {
+  rank: number
+  handle: string
+  flag: string
+  division: string
+  rating: number
+  bestWpm: number
+  accuracy: number
+  races: number
+  trend: number
+}
+
+export type LeagueRow = {
+  pos: number
+  handle: string
+  flag: string
+  points: number
+  me?: boolean
+}
+
+export type RivalRow = {
+  handle: string
+  flag: string
+  rating: number
+  gap: number
+  record: string
+}
+
+export type RecentRun = {
+  id: string
+  mode: string
+  vs: string | null
+  result: string
+  wpm: number
+  acc: number
+  delta: number | null
+  when: string
+}
+
+export type GauntletMeta = {
+  number: number
+  weekday: string
+  kind: string
+  unlocksIn: string
+  playersToday: number
+}
+
+export type Opponent = {
+  handle: string
+  flag: string
+  rating: number
+  division: string
+  wpm: number
+  isBot: boolean
+}
+
+export type Me = {
+  handle: string
+  name: string
+  country: string
+  flag: string
+  rating: number
+  division: string
+  streak: number
+  bestWpm: number
+  medianWpm: number
+  accuracy: number
+  season: {
+    name: string
+    week: number
+    weeks: number
+    daysLeft: number
+    wins: number
+    losses: number
+  }
+  globalRank: number
+}
+
+export type GauntletData = {
+  meta: GauntletMeta
+  texts: Record<Lang, string>
+  me: Me
+  langs: LangMeta[]
+}
+
+export type LeaderboardData = {
+  rows: LeaderRow[]
+  league: LeagueRow[]
+  me: Me
+}
+
+export type ProfileData = {
+  me: Me
+  weeklyWpm: number[]
+  weeklyAcc: number[]
+  recentRuns: RecentRun[]
+  rivals: RivalRow[]
+  joined: string
+}
+
+export type DuelSetup = {
+  text: string
+  me: Me
+  opponent: Opponent
+}
