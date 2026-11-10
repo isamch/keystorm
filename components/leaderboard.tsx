@@ -1,10 +1,11 @@
 'use client'
 
 import { useState } from 'react'
-import { ArrowDown, ArrowUp, ShieldCheck } from 'lucide-react'
+import Link from 'next/link'
+import { ArrowDown, ArrowRight, ArrowUp, Crown, ShieldCheck } from 'lucide-react'
 
-import { TopBar } from '@/components/TopBar'
-import type { LeaderboardData } from '@/lib/types'
+import { AppFrame } from '@/components/AppFrame'
+import type { LeaderRow, LeaderboardData } from '@/lib/types'
 
 type Props = {
   data: LeaderboardData
@@ -13,29 +14,41 @@ type Props = {
 }
 
 const SCOPES = [
-  { id: 'global', label: 'Global' },
-  { id: 'arabic', label: 'Arabic' },
-  { id: 'arabizi', label: 'Arabizi' },
-  { id: 'morocco', label: 'Morocco' },
-]
+  { id: 'global', label: 'Global', blurb: 'Every rated player, every language, one ladder.' },
+  { id: 'arabic', label: 'Arabic', blurb: 'Arabic script · scored in CPM, shown as WPM = CPM ÷ 5.' },
+  { id: 'arabizi', label: 'Arabizi', blurb: 'Darija written in Latin script. The board Arabic speakers actually type.' },
+  { id: 'morocco', label: 'Morocco', blurb: 'Every rated player racing from Morocco.' },
+] as const
 
-const MENA = ['MA', 'EG', 'SA', 'JO', 'DZ', 'TN']
-const NORTH_AFRICA = ['MA', 'DZ', 'TN', 'EG']
+type Scope = (typeof SCOPES)[number]['id']
 
 export function Leaderboard({ data, initialScope = 'global', mode = '60s' }: Props) {
-  const [active, setActive] = useState(initialScope)
+  const start = SCOPES.some((s) => s.id === initialScope) ? (initialScope as Scope) : 'global'
+  const [active, setActive] = useState<Scope>(start)
   const { me, league } = data
+  const scope = SCOPES.find((s) => s.id === active)!
 
-  const rows =
-    active === 'morocco'
-      ? data.rows.filter((r) => NORTH_AFRICA.includes(r.flag))
-      : active === 'global'
-        ? data.rows
-        : data.rows.filter((r) => MENA.includes(r.flag))
+  const rows = data.rows
+    .filter((r) =>
+      active === 'global'
+        ? true
+        : active === 'morocco'
+          ? r.flag === 'MA'
+          : active === 'arabic'
+            ? r.lang === 'ar'
+            : r.lang === 'arabizi',
+    )
+    .slice()
+    .sort((a, b) => b.rating - a.rating)
+
+  const showMe = active === 'global' || (active === 'morocco' && me.country === 'MA')
+  const myRank = active === 'global' ? me.globalRank : me.countryRank
+  const top = rows.slice(0, 3)
+  const qualifyHref =
+    active === 'arabic' ? '/daily?lang=ar' : active === 'arabizi' ? '/daily?lang=arabizi' : '/daily'
 
   return (
-    <div className="flex h-screen flex-col bg-ink text-fg">
-      <TopBar active="leaderboard" />
+    <AppFrame active="leaderboard">
       <main className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto grid w-full max-w-6xl gap-12 px-5 py-8 sm:px-8 sm:py-12 lg:grid-cols-[minmax(0,1fr)_300px]">
           <section className="min-w-0">
@@ -47,7 +60,11 @@ export function Leaderboard({ data, initialScope = 'global', mode = '60s' }: Pro
                   {mode}
                 </p>
               </div>
-              <div className="flex rounded-lg border border-line p-1" role="tablist">
+              <div
+                className="flex max-w-full overflow-x-auto rounded-lg border border-line p-1"
+                role="tablist"
+                aria-label="Leaderboard scope"
+              >
                 {SCOPES.map((s) => (
                   <button
                     key={s.id}
@@ -64,7 +81,24 @@ export function Leaderboard({ data, initialScope = 'global', mode = '60s' }: Pro
               </div>
             </div>
 
-            <div className="mt-8 overflow-x-auto">
+            <p className="mt-3 text-sm text-mute">{scope.blurb}</p>
+
+            {top.length === 3 && (
+              <div className="mt-6 grid gap-3 sm:grid-cols-3">
+                {top.map((r, i) => (
+                  <PodiumCard key={r.handle} place={i + 1} row={r} />
+                ))}
+              </div>
+            )}
+
+            <div className="mt-8 flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-sm font-semibold text-dim">
+                Top {rows.length} · {scope.label}
+              </h2>
+              <span className="text-xs text-mute">Click a player to open their profile</span>
+            </div>
+
+            <div className="mt-3 overflow-x-auto">
               <table className="w-full min-w-[560px] text-sm">
                 <thead>
                   <tr className="border-b border-line text-left text-xs text-mute">
@@ -78,17 +112,22 @@ export function Leaderboard({ data, initialScope = 'global', mode = '60s' }: Pro
                 </thead>
                 <tbody>
                   {rows.map((r, i) => (
-                    <tr key={r.handle} className="border-b border-line/60">
+                    <tr key={r.handle} className="border-b border-line/60 transition-colors duration-100 hover:bg-raise/60">
                       <td className="py-3.5">
-                        <span className={`tabular font-mono ${i < 3 ? 'text-lg font-bold text-warm' : 'text-dim'}`}>{i + 1}</span>
+                        <span className={`tabular font-mono ${i < 3 ? 'text-lg font-bold text-warm' : 'text-dim'}`}>
+                          {i + 1}
+                        </span>
                       </td>
                       <td className="py-3.5">
-                        <span className="flex items-center gap-3">
+                        <Link
+                          href={`/profile/${encodeURIComponent(r.handle)}`}
+                          className="flex items-center gap-3 outline-none focus-visible:underline"
+                        >
                           <span className="w-6 font-mono text-xs text-mute">{r.flag}</span>
                           <span className={`font-semibold ${i < 3 ? 'text-base' : ''}`}>{r.handle}</span>
-                          {r.rank <= 3 && <ShieldCheck className="h-3.5 w-3.5 text-mute" aria-label="Replay verified" />}
+                          {i < 3 && <ShieldCheck className="h-3.5 w-3.5 text-mute" aria-label="Replay verified" />}
                           <Trend v={r.trend} />
-                        </span>
+                        </Link>
                       </td>
                       <td className="tabular py-3.5 text-right font-mono font-semibold">{r.rating}</td>
                       <td className="tabular py-3.5 text-right font-mono text-dim">{r.bestWpm}</td>
@@ -98,32 +137,66 @@ export function Leaderboard({ data, initialScope = 'global', mode = '60s' }: Pro
                       </td>
                     </tr>
                   ))}
-                  <tr aria-hidden>
-                    <td colSpan={6} className="py-2 text-center font-mono text-xs text-faint">
-                      ···
-                    </td>
-                  </tr>
-                  <tr className="bg-warm/10">
-                    <td className="py-3.5 pl-2">
-                      <span className="tabular font-mono text-warm">{me.globalRank.toLocaleString('en-US')}</span>
-                    </td>
-                    <td className="py-3.5">
-                      <span className="flex items-center gap-3">
-                        <span className="w-6 font-mono text-xs text-mute">{me.country}</span>
-                        <span className="font-semibold text-warm">{me.handle} · you</span>
-                        <span className="text-xs text-mute">{me.division}</span>
-                      </span>
-                    </td>
-                    <td className="tabular py-3.5 text-right font-mono font-semibold">{me.rating}</td>
-                    <td className="tabular py-3.5 text-right font-mono text-dim">{me.bestWpm}</td>
-                    <td className="tabular hidden py-3.5 text-right font-mono text-dim sm:table-cell">{me.accuracy}%</td>
-                    <td className="tabular hidden py-3.5 pr-2 text-right font-mono text-mute md:table-cell">
-                      {me.season.wins + me.season.losses}
-                    </td>
-                  </tr>
+
+                  {rows.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="py-10 text-center text-sm text-mute">
+                        No rated players on this board yet. Be the first.
+                      </td>
+                    </tr>
+                  )}
+
+                  {showMe && (
+                    <>
+                      <tr aria-hidden>
+                        <td colSpan={6} className="py-2 text-center font-mono text-xs text-faint">
+                          ···
+                        </td>
+                      </tr>
+                      <tr className="bg-warm/10">
+                        <td className="py-3.5 pl-2">
+                          <span className="tabular font-mono text-warm">{myRank.toLocaleString('en-US')}</span>
+                        </td>
+                        <td className="py-3.5">
+                          <Link
+                            href="/profile/isam"
+                            className="flex items-center gap-3 outline-none focus-visible:underline"
+                          >
+                            <span className="w-6 font-mono text-xs text-mute">{me.country}</span>
+                            <span className="font-semibold text-warm">{me.handle} · you</span>
+                            <span className="text-xs text-mute">{me.division}</span>
+                          </Link>
+                        </td>
+                        <td className="tabular py-3.5 text-right font-mono font-semibold">{me.rating}</td>
+                        <td className="tabular py-3.5 text-right font-mono text-dim">{me.bestWpm}</td>
+                        <td className="tabular hidden py-3.5 text-right font-mono text-dim sm:table-cell">{me.accuracy}%</td>
+                        <td className="tabular hidden py-3.5 pr-2 text-right font-mono text-mute md:table-cell">
+                          {me.season.wins + me.season.losses}
+                        </td>
+                      </tr>
+                    </>
+                  )}
                 </tbody>
               </table>
             </div>
+
+            {!showMe && (
+              <div className="mt-6 flex flex-col gap-4 rounded-xl border border-line bg-panel/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-semibold">Not on this board yet</p>
+                  <p className="mt-1 text-sm text-mute">
+                    Race 10 {scope.label} runs this season to qualify. Your global rank is #{me.globalRank.toLocaleString('en-US')}.
+                  </p>
+                </div>
+                <Link
+                  href={qualifyHref}
+                  className="flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-warm px-4 py-2.5 text-sm font-bold text-warm-ink transition-transform duration-100 ease-out active:scale-[0.98]"
+                >
+                  Qualify <ArrowRight className="h-4 w-4" />
+                </Link>
+              </div>
+            )}
+
             <p className="mt-4 flex items-center gap-2 text-xs text-mute">
               <ShieldCheck className="h-3.5 w-3.5" /> Top-100 runs are replay-verified. Sustained speeds above 300 CPM
               wait for review before appearing.
@@ -132,7 +205,9 @@ export function Leaderboard({ data, initialScope = 'global', mode = '60s' }: Pro
 
           <aside className="min-w-0">
             <h2 className="text-lg font-bold">Your weekly league</h2>
-            <p className="mt-1 text-sm text-mute">Diamond · 30 players · resets Sunday 23:59</p>
+            <p className="mt-1 text-sm text-mute">
+              {me.division.split(' ')[0]} · 30 players · resets Sunday 23:59
+            </p>
             <ol className="mt-5 text-sm">
               {league.map((l, i) => {
                 const promote = l.pos <= 5
@@ -158,17 +233,59 @@ export function Leaderboard({ data, initialScope = 'global', mode = '60s' }: Pro
                       <span className={`tabular w-6 font-mono ${promote ? 'text-fg' : demote ? 'text-mute' : 'text-dim'}`}>
                         {l.pos}
                       </span>
-                      <span className={`min-w-0 flex-1 truncate ${l.me ? 'font-semibold' : ''}`}>{l.handle}</span>
+                      {l.me ? (
+                        <span className="min-w-0 flex-1 truncate font-semibold">{l.handle}</span>
+                      ) : (
+                        <Link
+                          href={`/profile/${encodeURIComponent(l.handle)}`}
+                          className="min-w-0 flex-1 truncate transition-colors duration-150 hover:text-fg"
+                        >
+                          {l.handle}
+                        </Link>
+                      )}
                       <span className="tabular font-mono text-dim">{l.points}</span>
                     </div>
                   </li>
                 )
               })}
             </ol>
+            <p className="mt-5 border-t border-line pt-4 text-xs leading-relaxed text-mute">
+              Top 5 promote, bottom 5 demote. League points come from rated duels and the Daily Gauntlet.
+            </p>
           </aside>
         </div>
       </main>
-    </div>
+    </AppFrame>
+  )
+}
+
+function PodiumCard({ place, row }: { place: number; row: LeaderRow }) {
+  return (
+    <Link
+      href={`/profile/${encodeURIComponent(row.handle)}`}
+      className={`group rounded-xl border p-4 transition-colors duration-150 ease-out ${
+        place === 1
+          ? 'border-warm/40 bg-warm/[0.06] hover:bg-warm/[0.1]'
+          : 'border-line bg-panel/60 hover:bg-raise'
+      }`}
+    >
+      <span className="flex items-center justify-between">
+        <span
+          className={`flex items-center gap-1.5 font-mono text-xs font-semibold ${
+            place === 1 ? 'text-warm' : place === 2 ? 'text-fg' : 'text-dim'
+          }`}
+        >
+          {place === 1 ? <Crown className="h-4 w-4" /> : `#${place}`}
+        </span>
+        <span className="font-mono text-xs text-mute">{row.flag}</span>
+      </span>
+      <p className="mt-3 truncate text-lg font-bold group-hover:text-warm">{row.handle}</p>
+      <p className="mt-1 text-xs text-mute">{row.division}</p>
+      <div className="mt-4 flex items-end justify-between">
+        <span className="tabular font-mono text-2xl font-bold">{row.rating}</span>
+        <span className="tabular text-xs text-dim">{row.bestWpm} wpm</span>
+      </div>
+    </Link>
   )
 }
 

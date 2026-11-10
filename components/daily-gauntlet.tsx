@@ -1,12 +1,13 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, Ghost, RotateCcw, Swords } from 'lucide-react'
+import { ArrowRight, Check, Copy, Ghost, History, Lock, RotateCcw, Swords } from 'lucide-react'
 
+import { AppFrame } from '@/components/AppFrame'
 import { Keyboard } from '@/components/Keyboard'
-import { TopBar } from '@/components/TopBar'
 import { TypingText } from '@/components/TypingText'
+import { shareText } from '@/components/ShareCard'
 import { useLastRun } from '@/app/providers'
 import { useTyping, type RunStats } from '@/hooks/use-typing'
 import type { GauntletData, Lang } from '@/lib/types'
@@ -18,21 +19,53 @@ type Props = {
   attemptsUsed?: number
 }
 
+const MAX_ATTEMPTS = 3
+
+const PAST_GAUNTLETS = [
+  { number: 141, weekday: 'Sunday', kind: 'Pangrams', players: 19_442, bestWpm: 96 },
+  { number: 140, weekday: 'Saturday', kind: 'Common words', players: 21_018, bestWpm: 101 },
+  { number: 139, weekday: 'Friday', kind: 'Code symbols', players: 17_306, bestWpm: 88 },
+  { number: 138, weekday: 'Thursday', kind: 'Arabic poetry', players: 16_721, bestWpm: 74 },
+  { number: 137, weekday: 'Wednesday', kind: 'Numbers', players: 20_115, bestWpm: 92 },
+  { number: 136, weekday: 'Tuesday', kind: 'Common words', players: 22_340, bestWpm: 105 },
+]
+
 export function DailyGauntlet({ data, guest = false, initialLang = 'en', attemptsUsed = 0 }: Props) {
   const router = useRouter()
   const { setLast } = useLastRun()
   const [lang, setLang] = useState<Lang>(initialLang)
   const [result, setResult] = useState<RunStats | null>(null)
   const [runs, setRuns] = useState(attemptsUsed)
+  const [best, setBest] = useState<number | null>(null)
+  const resultRef = useRef<HTMLDivElement>(null)
+
+  const storageKey = `keystorm:daily:${data.meta.number}`
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(storageKey)
+      if (raw) {
+        const saved = JSON.parse(raw) as { used?: number; best?: number | null }
+        if (typeof saved.used === 'number') setRuns(Math.max(attemptsUsed, Math.min(MAX_ATTEMPTS, saved.used)))
+        if (typeof saved.best === 'number') setBest(saved.best)
+      }
+    } catch {}
+  }, [storageKey, attemptsUsed])
 
   const meta = data.langs.find((l) => l.id === lang)!
-  const outOfAttempts = runs >= 3 && !result
+  const outOfAttempts = runs >= MAX_ATTEMPTS && !result
   const engine = useTyping(data.texts[lang], {
     enabled: !result && !outOfAttempts,
     onFinish: (s) => {
+      const nextRuns = Math.min(MAX_ATTEMPTS, runs + 1)
+      const nextBest = best === null ? s.wpm : Math.max(best, s.wpm)
       setResult(s)
-      setRuns((r) => Math.min(3, r + 1))
+      setRuns(nextRuns)
+      setBest(nextBest)
       setLast({ mode: 'daily', stats: s })
+      try {
+        window.localStorage.setItem(storageKey, JSON.stringify({ used: nextRuns, best: nextBest }))
+      } catch {}
     },
   })
 
@@ -42,21 +75,27 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
   }
 
   useEffect(() => {
+    if (!result || !window.matchMedia('(max-width: 640px)').matches) return
+    resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [result])
+
+  useEffect(() => {
     const onEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') restart()
+      if (e.key === 'Escape' && engine.started && !result) {
+        e.preventDefault()
+        restart()
+      }
     }
     window.addEventListener('keydown', onEsc)
     return () => window.removeEventListener('keydown', onEsc)
   })
 
   const racing = engine.started && !result
-  const left = 3 - runs
+  const left = MAX_ATTEMPTS - runs
   const percentile = result ? Math.max(1, Math.min(99, Math.round(100 - result.wpm * 0.85))) : 0
 
   return (
-    <div className="flex h-screen flex-col bg-ink text-fg">
-      <TopBar active="daily" quiet={racing} guest={guest} />
-
+    <AppFrame active="daily" quiet={racing} guest={guest}>
       <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-5 py-8 sm:px-8 sm:py-12">
           {/* Heading group */}
@@ -74,7 +113,11 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
                 <span className="tabular text-dim">{data.meta.playersToday.toLocaleString('en-US')}</span> players today
               </p>
             </div>
-            <div className="flex shrink-0 rounded-lg border border-line p-1" role="tablist" aria-label="Language">
+            <div
+              className="flex max-w-full shrink-0 overflow-x-auto rounded-lg border border-line p-1"
+              role="tablist"
+              aria-label="Language"
+            >
               {data.langs.map((l) => (
                 <button
                   key={l.id}
@@ -96,12 +139,13 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
 
           {/* Live readout */}
           <div className="mt-8 flex items-end justify-between gap-6 border-b border-line pb-4 sm:mt-10">
-            <div className="flex items-center gap-5 font-mono text-sm text-mute">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 font-mono text-sm text-mute">
               <span className="tabular">
                 <span className={racing ? 'text-fg' : ''}>{engine.elapsed.toFixed(1)}</span>s
               </span>
               <span className="tabular">{engine.live.accuracy.toFixed(1)}% acc</span>
               <Attempts used={runs} />
+              {best !== null && <span className="tabular text-xs">best {best} wpm</span>}
             </div>
             <div className="flex items-baseline gap-2">
               <span
@@ -127,6 +171,11 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
                 Layout: Arabic AZERTY (Morocco) · tashkeel off · scored in CPM, shown as WPM = CPM ÷ 5
               </p>
             )}
+            {lang === 'zgh' && !racing && !result && (
+              <p className="mt-4 text-xs text-mute">
+                Layout: Latin Tamazight · standard keys · the same engine, no special keyboard
+              </p>
+            )}
           </div>
 
           <div className="mt-8">
@@ -138,19 +187,24 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
           </div>
 
           {/* Below the text: hint, or the outcome */}
-          <div className="mt-6 min-h-[96px]">
+          <div ref={resultRef} className="mt-6 min-h-[96px]" aria-live="polite">
             {result ? (
               <Finished
                 stats={result}
                 percentile={percentile}
                 left={left}
+                best={best}
                 guest={guest}
+                number={data.meta.number}
+                country={data.me.country}
+                streak={data.me.streak}
                 onViewResult={() => router.push('/result')}
                 onRetry={restart}
               />
             ) : outOfAttempts ? (
               <p className="text-sm text-dim">
-                All three attempts used. Your best counts — the next Gauntlet unlocks in {data.meta.unlocksIn}.
+                All three attempts used.{best !== null && ` Best today: ${best} WPM.`} Your best counts — the next
+                Gauntlet unlocks in {data.meta.unlocksIn}.
               </p>
             ) : (
               <div className={`flex flex-col gap-1 transition-opacity duration-200 ease-out ${racing ? 'opacity-0' : ''}`}>
@@ -160,13 +214,16 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
                 <p className="text-sm text-mute">
                   Don&apos;t look at your hands.{' '}
                   <kbd className="rounded border border-line px-1.5 font-mono text-xs">Esc</kbd> restarts. Attempt{' '}
-                  {runs + 1} of 3, best one counts.
+                  {runs + 1} of {MAX_ATTEMPTS}, best one counts.
                 </p>
               </div>
             )}
           </div>
 
-          {/* Other ways in, out of the way during a race */}
+          {/* Archive, out of the way during a race */}
+          {!racing && <Archive />}
+
+          {/* Other ways in */}
           {!racing && (
             <div className="mt-auto flex flex-col gap-3 border-t border-line pt-6 text-sm sm:flex-row sm:items-center sm:gap-8">
               <button
@@ -175,7 +232,10 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
               >
                 <Swords className="h-4 w-4" /> Duel now · 60s ranked
               </button>
-              <button className="flex items-center gap-2 whitespace-nowrap text-dim transition-colors duration-150 ease-out hover:text-fg">
+              <button
+                onClick={() => router.push('/duel?opponent=bot')}
+                className="flex items-center gap-2 whitespace-nowrap text-dim transition-colors duration-150 ease-out hover:text-fg"
+              >
                 <Ghost className="h-4 w-4" /> Ghost race your best ({data.me.bestWpm} WPM)
               </button>
               <span className="text-mute sm:ml-auto">
@@ -185,17 +245,54 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
           )}
         </div>
       </main>
-    </div>
+    </AppFrame>
   )
 }
 
 function Attempts({ used }: { used: number }) {
   return (
-    <span className="flex items-center gap-1.5" aria-label={`${used} of 3 attempts used`}>
-      {[0, 1, 2].map((i) => (
+    <span className="flex items-center gap-1.5" aria-label={`${used} of ${MAX_ATTEMPTS} attempts used`}>
+      {Array.from({ length: MAX_ATTEMPTS }, (_, i) => (
         <span key={i} className={`h-1.5 w-4 rounded-full ${i < used ? 'bg-warm' : 'bg-line'}`} />
       ))}
     </span>
+  )
+}
+
+function Archive() {
+  return (
+    <section className="mt-12 border-t border-line pt-8">
+      <div className="flex items-end justify-between gap-4">
+        <div>
+          <h2 className="flex items-center gap-2 text-lg font-bold">
+            <History className="h-4 w-4 text-mute" /> Past Gauntlets
+          </h2>
+          <p className="mt-1 text-sm text-mute">Six days of texts, still scoreable — every attempt is archived.</p>
+        </div>
+        <span className="hidden text-xs text-mute sm:block">Read-only · results kept forever</span>
+      </div>
+      <ul className="mt-4 divide-y divide-line border-y border-line">
+        {PAST_GAUNTLETS.map((g) => (
+          <li key={g.number} className="grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-3 py-3 sm:gap-4">
+            <span className="font-mono text-xs text-mute">#{g.number}</span>
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-medium">
+                {g.weekday} · {g.kind}
+              </span>
+              <span className="tabular block text-xs text-mute">
+                {g.players.toLocaleString('en-US')} players
+              </span>
+            </span>
+            <span className="flex items-center gap-3">
+              <span className="tabular hidden font-mono text-xs text-dim sm:inline">
+                top {g.bestWpm} WPM
+              </span>
+              <Lock className="h-3.5 w-3.5 text-faint" aria-label="Closed" />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -203,17 +300,37 @@ function Finished({
   stats,
   percentile,
   left,
+  best,
   guest,
+  number,
+  country,
+  streak,
   onViewResult,
   onRetry,
 }: {
   stats: RunStats
   percentile: number
   left: number
+  best: number | null
   guest: boolean
+  number: number
+  country: string
+  streak: number
   onViewResult?: () => void
   onRetry: () => void
 }) {
+  const [copied, setCopied] = useState(false)
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(
+        shareText({ number, country, wpm: stats.wpm, accuracy: stats.accuracy, percentile, streak, grid: stats.grid }),
+      )
+    } catch {}
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 1600)
+  }
+
   return (
     <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
       <div>
@@ -222,15 +339,23 @@ function Finished({
         </p>
         <p className="mt-1.5 text-sm text-mute">
           {stats.accuracy.toFixed(1)}% accuracy · {stats.consistency}% consistency · {stats.seconds}s
+          {best !== null && best > stats.wpm && ` · best today ${best} WPM`}
           {guest && ' · Want a rank? Create an account after you share.'}
         </p>
       </div>
-      <div className="flex shrink-0 gap-2">
+      <div className="flex shrink-0 flex-wrap gap-2">
         <button
           onClick={onViewResult}
           className="flex items-center gap-2 whitespace-nowrap rounded-lg bg-warm px-5 py-3 text-sm font-bold text-warm-ink transition-transform duration-100 ease-out active:scale-[0.98]"
         >
           See your card <ArrowRight className="h-4 w-4" />
+        </button>
+        <button
+          onClick={copy}
+          className="flex items-center gap-2 whitespace-nowrap rounded-lg border border-line px-4 py-3 text-sm font-semibold transition-colors duration-150 ease-out hover:bg-raise"
+        >
+          {copied ? <Check className="h-4 w-4 text-ok" /> : <Copy className="h-4 w-4" />}
+          {copied ? 'Copied' : 'Share'}
         </button>
         {left > 0 && (
           <button

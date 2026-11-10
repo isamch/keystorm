@@ -1,9 +1,11 @@
 'use client'
 
+import { useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Flame, Swords } from 'lucide-react'
+import { ArrowUpRight, Award, Check, Copy, Flame, Share2, Swords, Target, Trophy } from 'lucide-react'
 
-import { TopBar } from '@/components/TopBar'
+import { AppFrame } from '@/components/AppFrame'
 import type { ProfileData } from '@/lib/types'
 
 type Props = {
@@ -12,57 +14,157 @@ type Props = {
 
 export function Profile({ data }: Props) {
   const router = useRouter()
-  const { me, weeklyWpm, weeklyAcc, recentRuns, rivals, joined } = data
+  const { me, isMe, weeklyWpm, weeklyAcc, recentRuns, rivals, joined } = data
   const handle = me.handle
-  const gain = weeklyWpm[weeklyWpm.length - 1] - weeklyWpm[0]
+  const countryName = me.country === 'MA' ? 'Morocco' : me.country
+  const rivalList = isMe ? rivals : rivals.filter((r) => r.handle !== handle)
+  const topRival = rivalList[0]
+  const speedGain = weeklyWpm[weeklyWpm.length - 1] - weeklyWpm[0]
+  const accGain = weeklyAcc[weeklyAcc.length - 1] - weeklyAcc[0]
+  const ladder = [
+    { name: 'Bronze', min: 0 },
+    { name: 'Silver', min: 900 },
+    { name: 'Gold', min: 1200 },
+    { name: 'Platinum', min: 1400 },
+    { name: 'Diamond III', min: 1600 },
+    { name: 'Diamond II', min: 1750 },
+    { name: 'Diamond I', min: 1900 },
+    { name: 'Master', min: 2050 },
+    { name: 'Grandmaster', min: 2400 },
+  ]
+  const nextDivision = ladder.find((d) => d.min > me.rating)
+  const currentDivision = [...ladder].reverse().find((d) => d.min <= me.rating) ?? ladder[0]
+  const divisionProgress = nextDivision
+    ? Math.max(
+        0,
+        Math.min(
+          100,
+          Math.round(((me.rating - currentDivision.min) / (nextDivision.min - currentDivision.min)) * 100),
+        ),
+      )
+    : 100
+  const gainLabel = (value: number, unit: string) =>
+    `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(unit === 'pts' ? 1 : 0)} ${unit}`
+  const [copied, setCopied] = useState(false)
+
+  const share = async () => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/profile/${handle}`)
+    } catch {}
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 1600)
+  }
+
+  const challenge = rivalHandle(isMe ? topRival?.handle : handle)
 
   return (
-    <div className="flex h-screen flex-col bg-ink text-fg">
-      <TopBar active="profile" />
+    <AppFrame active="profile">
       <main className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-6xl px-5 py-8 sm:px-8 sm:py-12">
           {/* Identity */}
-          <header className="flex flex-col gap-6 border-b border-line pb-8 md:flex-row md:items-end md:justify-between">
-            <div className="flex items-center gap-5">
-              <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-warm text-xl font-black text-warm-ink sm:h-20 sm:w-20 sm:text-2xl">
-                {handle.slice(0, 2).toUpperCase()}
-              </span>
-              <div className="min-w-0">
-                <h1 className="truncate text-3xl font-black tracking-tight sm:text-4xl">@{handle}</h1>
-                <p className="mt-1 text-sm text-mute">
-                  <span className="font-mono">{me.country}</span> · {me.name} · joined {joined}
-                </p>
+          <header className="border-b border-line pb-8">
+            <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+              <div className="flex items-center gap-5">
+                <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-warm text-xl font-black text-warm-ink sm:h-20 sm:w-20 sm:text-2xl">
+                  {handle.slice(0, 2).toUpperCase()}
+                </span>
+                <div className="min-w-0">
+                  <h1 className="truncate text-3xl font-black tracking-tight sm:text-4xl">@{handle}</h1>
+                  <p className="mt-1 text-sm text-mute">
+                    <span className="font-mono">{me.country}</span> · {me.name} · joined {joined}
+                  </p>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={share}
+                      className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-dim transition-colors duration-150 ease-out hover:bg-raise hover:text-fg"
+                    >
+                      {copied ? <Check className="h-3.5 w-3.5 text-ok" /> : <Share2 className="h-3.5 w-3.5" />}
+                      {copied ? 'Link copied' : 'Share profile'}
+                    </button>
+                    <Link
+                      href={me.country === 'MA' ? '/leaderboard?scope=morocco' : '/leaderboard'}
+                      className="flex items-center gap-1 whitespace-nowrap rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-dim transition-colors duration-150 ease-out hover:bg-raise hover:text-fg"
+                    >
+                      #{me.countryRank} in {countryName} <ArrowUpRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
+                </div>
               </div>
+              <dl className="grid grid-cols-2 gap-4 sm:flex sm:flex-wrap sm:gap-x-10 sm:gap-y-4">
+                <div>
+                  <dt className="text-xs text-mute">{me.division}</dt>
+                  <dd className="tabular font-mono text-4xl font-bold text-warm">{me.rating}</dd>
+                  <dd className="mt-2 h-1 w-32 overflow-hidden rounded-full bg-line">
+                    <span className="block h-full rounded-full bg-warm" style={{ width: `${divisionProgress}%` }} />
+                  </dd>
+                  <dd className="mt-1 text-[11px] text-mute">
+                    {nextDivision
+                      ? `${nextDivision.min - me.rating} to ${nextDivision.name}`
+                      : 'Peak division'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-mute">Global rank</dt>
+                  <dd className="tabular mt-1.5 font-mono text-2xl font-bold">
+                    #{me.globalRank.toLocaleString('en-US')}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-mute">Season record</dt>
+                  <dd className="tabular mt-1.5 font-mono text-2xl font-bold">
+                    {me.season.wins}–{me.season.losses}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-mute">Streak</dt>
+                  <dd className="mt-1.5 flex items-center gap-1.5 font-mono text-2xl font-bold">
+                    <Flame className="h-5 w-5 text-warm" /> {me.streak}
+                  </dd>
+                </div>
+              </dl>
             </div>
-            <dl className="flex flex-wrap gap-x-10 gap-y-4">
-              <div>
-                <dt className="text-xs text-mute">{me.division}</dt>
-                <dd className="tabular font-mono text-4xl font-bold text-warm">{me.rating}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-mute">Season record</dt>
-                <dd className="tabular mt-1.5 font-mono text-2xl font-bold">
-                  {me.season.wins}–{me.season.losses}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-mute">Streak</dt>
-                <dd className="mt-1.5 flex items-center gap-1.5 font-mono text-2xl font-bold">
-                  <Flame className="h-5 w-5 text-warm" /> {me.streak}
-                </dd>
-              </div>
-            </dl>
+
+            <div className="mt-6 flex flex-wrap gap-2">
+              <Badge icon={<Flame className="h-3.5 w-3.5 text-warm" />}>{me.streak}-day streak</Badge>
+              <Badge icon={<Trophy className="h-3.5 w-3.5 text-warm" />}>Top 6% · Daily #141</Badge>
+              <Badge icon={<Target className="h-3.5 w-3.5 text-cold" />}>CPM · {me.bestWpm * 5}</Badge>
+              <Badge icon={<Swords className="h-3.5 w-3.5 text-cold" />}>{me.season.wins} wins this season</Badge>
+              <Badge icon={<Award className="h-3.5 w-3.5 text-ok" />}>Replay verified</Badge>
+            </div>
           </header>
 
           <div className="mt-10 grid gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
             <section className="min-w-0">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="text-lg font-bold">Speed, weekly median</h2>
-                <p className="text-sm text-dim">
-                  <span className="font-semibold text-ok">+{gain} WPM</span> in 14 weeks
-                </p>
+                <h2 className="text-lg font-bold">Performance, 14 weeks</h2>
+                <Link
+                  href="/leaderboard"
+                  className="flex items-center gap-1 text-sm text-dim transition-colors duration-150 hover:text-fg"
+                >
+                  Weekly league <ArrowUpRight className="h-3.5 w-3.5" />
+                </Link>
               </div>
-              <LineChart values={weeklyWpm} />
+
+              <div className="mt-6 grid gap-8 sm:grid-cols-2">
+                <div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-dim">Speed, weekly median</h3>
+                    <span className={`text-xs font-semibold ${speedGain >= 0 ? 'text-ok' : 'text-err'}`}>
+                      {gainLabel(speedGain, 'WPM')}
+                    </span>
+                  </div>
+                  <LineChart values={weeklyWpm} color="var(--color-warm)" pad={4} format={(v) => `${v}`} />
+                </div>
+                <div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-dim">Accuracy</h3>
+                    <span className={`text-xs font-semibold ${accGain >= 0 ? 'text-ok' : 'text-err'}`}>
+                      {gainLabel(accGain, 'pts')}
+                    </span>
+                  </div>
+                  <LineChart values={weeklyAcc} color="var(--color-cold)" pad={0.4} format={(v) => `${v.toFixed(1)}%`} />
+                </div>
+              </div>
               <div className="mt-2 flex justify-between font-mono text-xs text-mute">
                 <span>Aug 3</span>
                 <span>Sep 14</span>
@@ -72,13 +174,16 @@ export function Profile({ data }: Props) {
               <dl className="mt-8 grid grid-cols-3 border-y border-line py-5">
                 <Small label="Best WPM" value={me.bestWpm} />
                 <Small label="Median WPM" value={me.medianWpm} />
-                <Small label="Accuracy" value={`${weeklyAcc[weeklyAcc.length - 1]}%`} />
+                <Small label="Accuracy" value={`${weeklyAcc[weeklyAcc.length - 1].toFixed(1)}%`} />
               </dl>
 
               <h2 className="mt-12 text-lg font-bold">Recent runs</h2>
               <ul className="mt-4 divide-y divide-line border-y border-line text-sm">
                 {recentRuns.map((r) => (
-                  <li key={r.id} className="grid grid-cols-[1fr_auto_auto] items-center gap-4 py-3 sm:grid-cols-[1fr_5rem_5rem_4rem_6rem]">
+                  <li
+                    key={r.id}
+                    className="grid grid-cols-[1fr_auto_auto] items-center gap-4 py-3 sm:grid-cols-[1fr_5rem_4rem_4rem_4rem_6rem]"
+                  >
                     <span className="min-w-0 truncate">
                       <span className="font-medium">{r.mode}</span>
                       {r.vs && <span className="text-mute"> vs {r.vs}</span>}
@@ -91,6 +196,7 @@ export function Profile({ data }: Props) {
                       {r.result === 'W' ? 'Win' : r.result === 'L' ? 'Loss' : r.result}
                     </span>
                     <span className="tabular text-right font-mono">{r.wpm} wpm</span>
+                    <span className="tabular hidden text-right font-mono text-dim sm:block">{r.acc}%</span>
                     <span
                       className={`tabular hidden text-right font-mono sm:block ${
                         r.delta === null ? 'text-faint' : r.delta > 0 ? 'text-ok' : 'text-err'
@@ -105,37 +211,99 @@ export function Profile({ data }: Props) {
             </section>
 
             <aside className="min-w-0">
-              <h2 className="text-lg font-bold">Rivals</h2>
-              <p className="mt-1 text-sm text-mute">Closest-rated friends, head to head this season.</p>
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 className="text-lg font-bold">Rivals</h2>
+                <Link
+                  href="/leaderboard"
+                  className="flex items-center gap-1 text-xs text-mute transition-colors duration-150 hover:text-fg"
+                >
+                  Board <ArrowUpRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+              <p className="mt-1 text-sm text-mute">
+                {isMe
+                  ? 'Closest-rated friends, head to head this season.'
+                  : `@${handle}'s closest-rated rivals this season.`}
+              </p>
               <ul className="mt-5 flex flex-col gap-1">
-                {rivals.map((r) => (
-                  <li key={r.handle} className="flex items-center gap-3 border-b border-line py-3">
-                    <span className="w-6 font-mono text-xs text-mute">{r.flag}</span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-semibold text-cold">{r.handle}</span>
-                      <span className="tabular block font-mono text-xs text-mute">
-                        {r.rating} · {r.gap > 0 ? `${r.gap} above you` : `${Math.abs(r.gap)} below you`}
-                      </span>
-                    </span>
-                    <span className="tabular font-mono text-sm font-semibold">{r.record}</span>
-                  </li>
-                ))}
+                {rivalList.map((r) => {
+                  const gap = r.rating - me.rating
+                  return (
+                    <li key={r.handle}>
+                      <Link
+                        href={`/profile/${encodeURIComponent(r.handle)}`}
+                        className="flex items-center gap-3 border-b border-line py-3 transition-colors duration-150 hover:bg-raise/50"
+                      >
+                        <span className="w-6 font-mono text-xs text-mute">{r.flag}</span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-semibold text-cold">{r.handle}</span>
+                          <span className="tabular block font-mono text-xs text-mute">
+                            {r.rating} · {gap > 0 ? `${gap} above` : `${Math.abs(gap)} below`}{' '}
+                            {isMe ? 'you' : `@${handle}`}
+                          </span>
+                        </span>
+                        <span className="tabular font-mono text-sm font-semibold">{r.record}</span>
+                      </Link>
+                    </li>
+                  )
+                })}
               </ul>
               <p className="mt-5 text-sm text-dim">
-                You and <span className="text-cold">{rivals[0]?.handle}</span> are {Math.abs(rivals[0]?.gap ?? 0)} rating
-                apart.
+                {isMe ? (
+                  <>
+                    You and <span className="text-cold">{topRival?.handle}</span> are{' '}
+                    {Math.abs(topRival?.gap ?? 0)} rating apart.
+                  </>
+                ) : topRival ? (
+                  <>
+                    <span className="text-cold">@{handle}</span> is{' '}
+                    {Math.abs(topRival.rating - me.rating)} rating from{' '}
+                    <span className="text-cold">{topRival.handle}</span>.
+                  </>
+                ) : null}
               </p>
               <button
-                onClick={() => router.push('/duel')}
+                onClick={() => router.push(challenge)}
                 className="mt-4 flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-warm px-4 py-2.5 text-sm font-bold text-warm-ink transition-transform duration-100 ease-out active:scale-[0.98]"
               >
-                <Swords className="h-4 w-4" /> Challenge {rivals[0]?.handle}
+                <Swords className="h-4 w-4" /> Challenge {isMe ? topRival?.handle : `@${handle}`}
               </button>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <Link
+                  href="/duel?opponent=bot"
+                  className="flex items-center justify-center gap-1.5 rounded-lg border border-line px-3 py-2 text-xs font-semibold text-dim transition-colors duration-150 hover:bg-raise hover:text-fg"
+                >
+                  Ghost practice
+                </Link>
+                <Link
+                  href="/daily"
+                  className="flex items-center justify-center gap-1.5 rounded-lg border border-line px-3 py-2 text-xs font-semibold text-dim transition-colors duration-150 hover:bg-raise hover:text-fg"
+                >
+                  Daily #142
+                </Link>
+              </div>
+              <p className="mt-4 flex items-start gap-2 border-t border-line pt-4 text-xs leading-relaxed text-mute">
+                <Copy className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                Challenge links open a 60-second duel. Your rival sees the invite, not your card.
+              </p>
             </aside>
           </div>
         </div>
       </main>
-    </div>
+    </AppFrame>
+  )
+}
+
+function rivalHandle(handle?: string) {
+  return handle ? `/duel?opponent=${encodeURIComponent(handle)}` : '/duel'
+}
+
+function Badge({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <span className="flex items-center gap-1.5 rounded-full border border-line bg-panel/60 px-3 py-1.5 text-xs font-medium text-dim">
+      {icon}
+      {children}
+    </span>
   )
 }
 
@@ -148,23 +316,57 @@ function Small({ label, value }: { label: string; value: React.ReactNode }) {
   )
 }
 
-function LineChart({ values }: { values: number[] }) {
+function LineChart({
+  values,
+  color,
+  pad,
+  format,
+}: {
+  values: number[]
+  color: string
+  pad: number
+  format: (v: number) => string
+}) {
   const w = 640
-  const h = 200
-  const min = Math.min(...values) - 4
-  const max = Math.max(...values) + 4
+  const h = 180
+  const min = Math.min(...values) - pad
+  const max = Math.max(...values) + pad
   const pts = values.map((v, i) => [(i / (values.length - 1)) * w, h - ((v - min) / (max - min)) * h] as const)
   const d = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
   const [lx, ly] = pts[pts.length - 1]
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="mt-6 h-auto w-full overflow-visible">
+    <svg viewBox={`0 0 ${w} ${h}`} className="mt-4 h-auto w-full overflow-visible" role="img" aria-label="Weekly trend">
       {[0.25, 0.5, 0.75].map((f) => (
-        <line key={f} x1={0} x2={w} y1={h * f} y2={h * f} stroke="var(--color-line)" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+        <line
+          key={f}
+          x1={0}
+          x2={w}
+          y1={h * f}
+          y2={h * f}
+          stroke="var(--color-line)"
+          strokeWidth={1}
+          vectorEffect="non-scaling-stroke"
+        />
       ))}
-      <path d={d} fill="none" stroke="var(--color-warm)" strokeWidth={2.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-      <circle cx={lx} cy={ly} r={4} fill="var(--color-warm)" />
-      <text x={lx - 8} y={ly - 12} textAnchor="end" fill="var(--color-fg)" fontSize={14} fontFamily="JetBrains Mono" fontWeight={700}>
-        {values[values.length - 1]}
+      <path
+        d={d}
+        fill="none"
+        stroke={color}
+        strokeWidth={2.5}
+        vectorEffect="non-scaling-stroke"
+        strokeLinejoin="round"
+      />
+      <circle cx={lx} cy={ly} r={4} fill={color} />
+      <text
+        x={lx - 8}
+        y={ly - 12}
+        textAnchor="end"
+        fill="var(--color-fg)"
+        fontSize={13}
+        fontFamily="JetBrains Mono"
+        fontWeight={700}
+      >
+        {format(values[values.length - 1])}
       </text>
     </svg>
   )

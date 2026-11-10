@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Check, Copy, Share2 } from 'lucide-react'
+import { Check, Copy, Download } from 'lucide-react'
 
 import { Wordmark } from './TopBar'
 
@@ -24,6 +24,7 @@ export function shareText({ number, country, wpm, accuracy, percentile, streak, 
 
 export function ShareCard(props: Props) {
   const [copied, setCopied] = useState(false)
+  const [saved, setSaved] = useState(false)
   const text = shareText(props)
 
   const copy = async () => {
@@ -32,6 +33,90 @@ export function ShareCard(props: Props) {
     } catch {}
     setCopied(true)
     window.setTimeout(() => setCopied(false), 1600)
+  }
+
+  const download = () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 1080
+    canvas.height = 1350
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+
+    ctx.fillStyle = '#0b0c0e'
+    ctx.fillRect(0, 0, 1080, 1350)
+
+    const glow = ctx.createRadialGradient(540, 120, 30, 540, 120, 880)
+    glow.addColorStop(0, 'rgba(255,176,32,0.20)')
+    glow.addColorStop(1, 'rgba(255,176,32,0)')
+    ctx.fillStyle = glow
+    ctx.fillRect(0, 0, 1080, 980)
+
+    ctx.fillStyle = '#7d838d'
+    ctx.font = '500 26px "JetBrains Mono", monospace'
+    ctx.fillText(`KEYSTORM #${props.number}`, 80, 110)
+    ctx.textAlign = 'right'
+    ctx.fillText(props.country, 1000, 110)
+    ctx.textAlign = 'left'
+
+    ctx.fillStyle = '#ffb020'
+    ctx.font = '900 260px Archivo, sans-serif'
+    ctx.fillText(`${props.wpm}`, 72, 460)
+
+    ctx.fillStyle = '#b4b8bf'
+    ctx.font = '700 42px Archivo, sans-serif'
+    ctx.fillText('WPM', 80, 525)
+
+    ctx.fillStyle = '#eceded'
+    ctx.font = '700 40px Archivo, sans-serif'
+    ctx.fillText(`Top ${props.percentile}%`, 80, 640)
+    ctx.fillStyle = '#7d838d'
+    ctx.font = '500 30px Archivo, sans-serif'
+    ctx.fillText(`${props.accuracy.toFixed(1)}% accuracy · ${props.streak} day streak`, 80, 690)
+
+    const gap = 10
+    const total = 920
+    const n = Math.max(1, props.grid.length)
+    const bw = (total - gap * (n - 1)) / n
+    props.grid.forEach((g, i) => {
+      const x = 80 + i * (bw + gap)
+      if (g) {
+        ctx.fillStyle = '#eceded'
+        ctx.fillRect(x, 760, bw, 42)
+      } else {
+        ctx.strokeStyle = '#3a3f47'
+        ctx.lineWidth = 2
+        ctx.strokeRect(x, 760, bw, 42)
+      }
+    })
+
+    ctx.strokeStyle = '#262a31'
+    ctx.lineWidth = 2
+    ctx.beginPath()
+    ctx.moveTo(80, 1180)
+    ctx.lineTo(1000, 1180)
+    ctx.stroke()
+
+    ctx.fillStyle = '#ffb020'
+    ctx.font = '900 38px Archivo, sans-serif'
+    ctx.fillText('Keystorm', 80, 1270)
+    ctx.fillStyle = '#7d838d'
+    ctx.font = '500 24px "JetBrains Mono", monospace'
+    ctx.textAlign = 'right'
+    ctx.fillText(`${SHARE_HOST}/d/${props.number}`, 1000, 1270)
+    ctx.textAlign = 'left'
+
+    canvas.toBlob((blob) => {
+      if (!blob) return
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `keystorm-${props.number}-${props.wpm}wpm.png`
+      a.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    }, 'image/png')
+
+    setSaved(true)
+    window.setTimeout(() => setSaved(false), 1600)
   }
 
   return (
@@ -75,9 +160,12 @@ export function ShareCard(props: Props) {
           {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
           {copied ? 'Copied to clipboard' : 'Copy card'}
         </button>
-        <button className="flex items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-line px-4 py-2.5 text-sm font-semibold text-fg transition-colors duration-150 ease-out hover:bg-raise">
-          <Share2 className="h-4 w-4" />
-          Story PNG
+        <button
+          onClick={download}
+          className="flex items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-line px-4 py-2.5 text-sm font-semibold text-fg transition-colors duration-150 ease-out hover:bg-raise"
+        >
+          {saved ? <Check className="h-4 w-4 text-ok" /> : <Download className="h-4 w-4" />}
+          {saved ? 'Saved PNG' : 'Story PNG'}
         </button>
       </div>
     </div>

@@ -770,3 +770,51 @@ PWA/mobile-optimized, schools B2B, more scripts (Hindi, Bengali, Turkish, Russia
 ## 25. Appendix B — The one-sentence version
 
 > Keystorm is chess.com for typing: a ranked, seasonal, shareable arena where a 60-second race has stakes, a rank, a rival, and a card you can send to a friend — and where Arabic is a first-class citizen, not a translation.
+
+---
+
+## 26. Decision log — 2026-11-10
+
+These decisions update the earlier draft. Historical sections are kept; where they conflict, this log wins.
+
+### Modes
+- **Duel is casual 1v1**, not ranked. No signup required for casual play.
+- **Ranked battle mode is Battle Royale**, not ranked 1v1. See `GAME_MODES.md`.
+- `/play` becomes the **mode hub**, not a free-play-only page. Existing PRD §9.1 `/play` is superseded.
+- Free Play moves to `/practice`.
+
+### Battle Royale
+- MVP default is **5 players total and 3 rounds**, not 100 players / 6 rounds.
+- Default elimination: **5 → 3 → 2 → 1** (slowest 2, then slowest 1, then final head-to-head).
+- The owner can change the player count, rounds, elimination, timers, and text category in `/admin`; new matches snapshot the settings.
+- 100-player Arena Nights remains a later spectacle, not the MVP.
+
+### Custom Rooms
+- Rooms hold **2–8 players**; host can start with as few as 2.
+- Every room has a **6-digit Room ID**.
+- Visibility is **public** or **private**.
+- Private rooms require a separate **4–6 character code**; private rooms are hidden from `/rooms`.
+- Rooms are custom Battle rooms for now; Duel stays separate.
+- 3 rounds, cumulative points, highest total wins.
+
+### Owner dashboard
+- `/admin` is the owner’s single settings dashboard for all modes.
+- Owner controls BR player count, rooms, Duel, Daily, text categories, economy, feature flags, and maintenance.
+- Values live in `game_settings`, never hardcoded; every change is audited.
+- Production access is owner-role only; mock mode is open during Phase 1.
+
+### Text corpus
+- Texts are **curated**, not generated random strings.
+- Categories: common words, prose, code, science, history/culture, quotes; later Darija, Tamazight, mixed drills.
+- Daily is deterministic; Duel/Rooms use controlled random from reviewed pools; BR uses curated escalating rounds.
+- Every published text carries source, license, difficulty, summary, takeaways, and glossary.
+- A post-race learning card shows what the player typed and 2–3 verified takeaways. No learning content during rated races.
+- Code category uses valid, purposeful snippets; “what this code does” is shown after the race.
+
+### Delivery order
+1. Documentation in `.documents/`.
+2. Next.js front end with mock data.
+3. Supabase integration.
+
+### Related documents
+`GAME_MODES.md`, `ROOMS_ADMIN.md`, `TEXT_CORPUS.md`, `ECONOMY.md`, `ARCHITECTURE_DATA.md`, `ROADMAP_QA.md`.

@@ -3,14 +3,15 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { animate, AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { CalendarDays, ChevronDown, RotateCcw, Swords, Target } from 'lucide-react'
+import { CalendarDays, Check, ChevronDown, Copy, RotateCcw, Swords, Target } from 'lucide-react'
 
+import { AppFrame } from '@/components/AppFrame'
 import { CoachPanel } from '@/components/CoachPanel'
+import { DrillModal } from '@/components/DrillModal'
 import { ShareCard } from '@/components/ShareCard'
-import { TopBar } from '@/components/TopBar'
 import { useLastRun } from '@/app/providers'
 import { GAUNTLET, ME, OPPONENTS, SAMPLE_DAILY_RUN } from '@/lib/mock-data'
-import type { RunStats } from '@/lib/types'
+import type { Opponent, RunStats } from '@/lib/types'
 
 type Props = {
   guest?: boolean
@@ -20,6 +21,12 @@ export function ResultCoach({ guest = false }: Props) {
   const router = useRouter()
   const { last, ready } = useLastRun()
   const [coachOpen, setCoachOpen] = useState(true)
+  const [drillOpen, setDrillOpen] = useState(false)
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    if (window.matchMedia('(max-width: 640px)').matches) setCoachOpen(false)
+  }, [])
 
   if (!ready) {
     return <div className="h-screen bg-ink" />
@@ -32,19 +39,30 @@ export function ResultCoach({ guest = false }: Props) {
   const won = outcome === 'win'
   const grid = stats.grid
   const percentile = Math.max(1, Math.min(99, Math.round(100 - stats.wpm * 0.85)))
-  const opp = OPPONENTS.human
+  const opponent: Opponent = last?.opponent ?? OPPONENTS.human
+  const duration = last?.duration ?? 60
+
+  const copyDuel = async () => {
+    const line = `Keystorm ${opponent.isBot ? 'practice' : 'ranked'} duel · ${stats.wpm} WPM vs ${opponent.handle} · ${
+      won ? 'won' : 'lost'
+    } · Top ${percentile}%`
+    try {
+      await navigator.clipboard.writeText(line)
+    } catch {}
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 1600)
+  }
 
   return (
-    <div className="flex h-screen flex-col bg-ink text-fg">
-      <TopBar active={isDuel ? 'duel' : 'daily'} guest={guest} />
-
+    <AppFrame active={isDuel ? 'duel' : 'daily'} guest={guest}>
       <main className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto grid w-full max-w-6xl gap-10 px-5 py-8 sm:px-8 sm:py-12 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-14">
           <section className="min-w-0">
             <p className="text-sm font-medium text-mute">
               {isDuel ? (
                 <>
-                  Ranked duel · 60s · vs <span className="text-cold">{opp.handle}</span>
+                  {opponent.isBot ? 'Practice duel' : 'Ranked duel'} · {duration}s · vs{' '}
+                  <span className="text-cold">{opponent.handle}</span>
                 </>
               ) : (
                 <>
@@ -58,7 +76,11 @@ export function ResultCoach({ guest = false }: Props) {
                 <h1 className={`text-4xl font-black tracking-tight sm:text-5xl ${won ? 'text-fg' : 'text-dim'}`}>
                   {won ? 'Victory' : 'Defeat'}
                 </h1>
-                <RatingDelta delta={won ? 14 : -11} />
+                {opponent.isBot ? (
+                  <span className="text-sm text-mute">Unrated · practice</span>
+                ) : (
+                  <RatingDelta delta={won ? 14 : -11} />
+                )}
               </div>
             )}
 
@@ -87,15 +109,20 @@ export function ResultCoach({ guest = false }: Props) {
 
             <div className="mt-6 flex flex-wrap gap-2">
               {isDuel ? (
-                <PrimaryButton onClick={() => router.push('/duel')} icon={<RotateCcw className="h-4 w-4" />}>
-                  Rematch {opp.handle}
+                <PrimaryButton
+                  onClick={() =>
+                    router.push(`/duel?duration=${duration}${opponent.isBot ? '&opponent=bot' : ''}`)
+                  }
+                  icon={<RotateCcw className="h-4 w-4" />}
+                >
+                  Rematch {opponent.handle}
                 </PrimaryButton>
               ) : (
                 <PrimaryButton onClick={() => router.push('/duel')} icon={<Swords className="h-4 w-4" />}>
                   Duel now
                 </PrimaryButton>
               )}
-              <SecondaryButton icon={<Target className="h-4 w-4" />} onClick={() => setCoachOpen(true)}>
+              <SecondaryButton icon={<Target className="h-4 w-4" />} onClick={() => setDrillOpen(true)}>
                 Drill 90s
               </SecondaryButton>
               <SecondaryButton icon={<CalendarDays className="h-4 w-4" />} onClick={() => router.push('/daily')}>
@@ -103,43 +130,20 @@ export function ResultCoach({ guest = false }: Props) {
               </SecondaryButton>
             </div>
 
-            {/* Coach */}
-            <div className="mt-12 border-t border-line">
-              <button
-                onClick={() => setCoachOpen((o) => !o)}
-                aria-expanded={coachOpen}
-                className="flex w-full items-center justify-between py-5 text-left"
-              >
-                <span>
-                  <span className="block text-xl font-bold">Coach</span>
-                  <span className="mt-0.5 block text-sm text-mute">
-                    Your <span className="font-mono text-fg">th</span> latency is 50% above average — it cost you about 2.1s
-                    this run.
-                  </span>
-                </span>
-                <ChevronDown
-                  className={`h-5 w-5 shrink-0 text-mute transition-transform duration-200 ease-out ${coachOpen ? 'rotate-180' : ''}`}
-                />
-              </button>
-              <AnimatePresence initial={false}>
-                {coachOpen && (
-                  <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: 'auto', opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
-                    className="overflow-hidden"
-                  >
-                    <CoachPanel />
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
           </section>
 
-          <aside className="min-w-0 lg:sticky lg:top-0 lg:self-start">
+          <aside className="min-w-0 lg:sticky lg:top-0 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
             {isDuel ? (
-              <HeadToHead wpm={stats.wpm} accuracy={stats.accuracy} won={won} />
+              <>
+                <HeadToHead wpm={stats.wpm} accuracy={stats.accuracy} won={won} opp={opponent} />
+                <button
+                  onClick={copyDuel}
+                  className="mt-5 flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-line px-4 py-2.5 text-sm font-semibold text-fg transition-colors duration-150 ease-out hover:bg-raise"
+                >
+                  {copied ? <Check className="h-4 w-4 text-ok" /> : <Copy className="h-4 w-4" />}
+                  {copied ? 'Result copied' : 'Copy result'}
+                </button>
+              </>
             ) : (
               <>
                 <h2 className="mb-4 text-sm font-semibold text-dim">Your card — send it to someone</h2>
@@ -159,9 +163,44 @@ export function ResultCoach({ guest = false }: Props) {
               </>
             )}
           </aside>
+
+          {/* Coach */}
+          <div className="mt-12 border-t border-line lg:col-start-1 lg:row-start-2 lg:mt-0">
+            <button
+              onClick={() => setCoachOpen((o) => !o)}
+              aria-expanded={coachOpen}
+              className="flex w-full items-center justify-between py-5 text-left"
+            >
+              <span>
+                <span className="block text-xl font-bold">Coach</span>
+                <span className="mt-0.5 block text-sm text-mute">
+                  Your <span className="font-mono text-fg">th</span> latency is 50% above average — it cost you about
+                  2.1s this run.
+                </span>
+              </span>
+              <ChevronDown
+                className={`h-5 w-5 shrink-0 text-mute transition-transform duration-200 ease-out ${coachOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+            <AnimatePresence initial={false}>
+              {coachOpen && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: 'auto', opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
+                  className="overflow-hidden"
+                >
+                  <CoachPanel onDrill={() => setDrillOpen(true)} />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
         </div>
       </main>
-    </div>
+
+      {drillOpen && <DrillModal onClose={() => setDrillOpen(false)} />}
+    </AppFrame>
   )
 }
 
@@ -196,14 +235,13 @@ function Metric({ label, value }: { label: string; value: React.ReactNode }) {
   )
 }
 
-function HeadToHead({ wpm, accuracy, won }: { wpm: number; accuracy: number; won: boolean }) {
-  const o = OPPONENTS.human
+function HeadToHead({ wpm, accuracy, won, opp }: { wpm: number; accuracy: number; won: boolean; opp: Opponent }) {
   const oppWpm = won ? wpm - 6 : wpm + 5
   const rows = [
     { k: 'Net WPM', me: wpm, them: oppWpm },
     { k: 'Accuracy', me: `${accuracy.toFixed(1)}%`, them: '96.2%' },
     { k: 'Consistency', me: '82%', them: '77%' },
-    { k: 'Rating', me: ME.rating, them: o.rating },
+    { k: 'Rating', me: ME.rating, them: opp.isBot ? '—' : opp.rating },
   ]
   return (
     <div>
@@ -211,7 +249,7 @@ function HeadToHead({ wpm, accuracy, won }: { wpm: number; accuracy: number; won
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-line pb-4">
         <span className="font-bold text-warm">{ME.handle}</span>
         <span className="font-mono text-xs text-mute">vs</span>
-        <span className="text-right font-bold text-cold">{o.handle}</span>
+        <span className="text-right font-bold text-cold">{opp.handle}</span>
       </div>
       <dl>
         {rows.map((r) => (
@@ -223,9 +261,17 @@ function HeadToHead({ wpm, accuracy, won }: { wpm: number; accuracy: number; won
         ))}
       </dl>
       <p className="mt-4 text-sm text-dim">
-        You and <span className="text-cold">{o.handle}</span> are now{' '}
-        <span className="font-semibold text-fg">{Math.abs(o.rating - ME.rating - (won ? 14 : -11))} rating</span> apart.
-        Season record 7–6.
+        {opp.isBot ? (
+          <>Practice run — your rating did not change. Season record {ME.season.wins}–{ME.season.losses}.</>
+        ) : (
+          <>
+            You and <span className="text-cold">{opp.handle}</span> are now{' '}
+            <span className="font-semibold text-fg">
+              {Math.abs(opp.rating - ME.rating - (won ? 14 : -11))} rating
+            </span>{' '}
+            apart. Season record {ME.season.wins}–{ME.season.losses}.
+          </>
+        )}
       </p>
     </div>
   )

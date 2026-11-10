@@ -15,6 +15,8 @@ export const LANGS: LangMeta[] = [
   { id: 'ar', label: 'Arabic', native: 'عربي', dir: 'rtl' },
   { id: 'fr', label: 'French', native: 'FR', dir: 'ltr' },
   { id: 'arabizi', label: 'Darija · Arabizi', native: '3arbizi', dir: 'ltr' },
+  { id: 'es', label: 'Spanish', native: 'ES', dir: 'ltr' },
+  { id: 'zgh', label: 'Tamazight · Latin', native: 'Tamazight', dir: 'ltr' },
 ]
 
 export const GAUNTLET: GauntletMeta = {
@@ -30,6 +32,8 @@ export const DAILY_TEXTS = {
   ar: 'لا تنظر إلى يديك. انظر إلى الكلمة التالية، ودع أصابعك تجد طريقها وحدها. السرعة تأتي من الهدوء، والهدوء يأتي من التكرار كل يوم.',
   fr: 'le clavier est un terrain de jeu. chaque matin, le monde entier tape le même texte, et chacun découvre enfin où il en est vraiment.',
   arabizi: 'sbah lkhir! lyouma ghadi nchoufo chkoun li kayktab b zerba. 3endek ghir chi tlatin tanya, 7a9i9a, ma tchoufch f yeddik.',
+  es: 'el teclado es un campo de juego. cada dia, el mundo entero escribe el mismo texto, y cada uno descubre donde esta de verdad.',
+  zgh: 'aselkim d uzeta n wurar. yal ass, amadal merra yettaru adris i kif-kif, w yal yiwen yaf-d anda yella s tidet.',
 }
 
 export const DUEL_TEXT =
@@ -48,6 +52,7 @@ export const ME: Me = {
   accuracy: 97.1,
   season: { name: 'Season 1 · Monsoon', week: 3, weeks: 8, daysLeft: 37, wins: 41, losses: 27 },
   globalRank: 2318,
+  countryRank: 148,
 }
 
 export const OPPONENTS: { human: Opponent; bot: Opponent } = {
@@ -56,18 +61,24 @@ export const OPPONENTS: { human: Opponent; bot: Opponent } = {
 }
 
 export const LEADERBOARD: LeaderRow[] = [
-  { rank: 1, handle: 'vhex', flag: 'US', division: 'Grandmaster', rating: 2841, bestWpm: 231, accuracy: 99.2, races: 1840, trend: 0 },
-  { rank: 2, handle: 'sara.typs', flag: 'EG', division: 'Grandmaster', rating: 2796, bestWpm: 219, accuracy: 98.8, races: 2210, trend: 1 },
-  { rank: 3, handle: 'kaito_', flag: 'JP', division: 'Grandmaster', rating: 2788, bestWpm: 224, accuracy: 98.1, races: 1302, trend: -1 },
-  { rank: 4, handle: 'youness', flag: 'MA', division: 'Grandmaster', rating: 2731, bestWpm: 208, accuracy: 99.0, races: 960, trend: 3 },
-  { rank: 5, handle: 'lune', flag: 'FR', division: 'Grandmaster', rating: 2702, bestWpm: 211, accuracy: 97.9, races: 1488, trend: -2 },
-  { rank: 6, handle: 'abdo.rush', flag: 'SA', division: 'Grandmaster', rating: 2688, bestWpm: 197, accuracy: 98.6, races: 803, trend: 0 },
-  { rank: 7, handle: 'mxl', flag: 'DE', division: 'Grandmaster', rating: 2674, bestWpm: 205, accuracy: 97.4, races: 2675, trend: 1 },
-  { rank: 8, handle: 'nour', flag: 'JO', division: 'Grandmaster', rating: 2659, bestWpm: 192, accuracy: 99.4, races: 611, trend: 4 },
-  { rank: 9, handle: 'thock.dz', flag: 'DZ', division: 'Grandmaster', rating: 2641, bestWpm: 199, accuracy: 98.0, races: 1129, trend: -1 },
-  { rank: 10, handle: 'priya', flag: 'IN', division: 'Grandmaster', rating: 2630, bestWpm: 201, accuracy: 97.7, races: 1904, trend: 0 },
-  { rank: 11, handle: 'oliver.w', flag: 'GB', division: 'Grandmaster', rating: 2612, bestWpm: 194, accuracy: 98.3, races: 744, trend: 2 },
-  { rank: 12, handle: 'hiba', flag: 'TN', division: 'Grandmaster', rating: 2598, bestWpm: 186, accuracy: 99.1, races: 520, trend: 5 },
+  { rank: 1, handle: 'vhex', flag: 'US', lang: 'en', division: 'Grandmaster', rating: 2841, bestWpm: 231, accuracy: 99.2, races: 1840, trend: 0 },
+  { rank: 2, handle: 'sara.typs', flag: 'EG', lang: 'ar', division: 'Grandmaster', rating: 2796, bestWpm: 219, accuracy: 98.8, races: 2210, trend: 1 },
+  { rank: 3, handle: 'kaito_', flag: 'JP', lang: 'en', division: 'Grandmaster', rating: 2788, bestWpm: 224, accuracy: 98.1, races: 1302, trend: -1 },
+  { rank: 4, handle: 'youness', flag: 'MA', lang: 'ar', division: 'Grandmaster', rating: 2731, bestWpm: 208, accuracy: 99.0, races: 960, trend: 3 },
+  { rank: 5, handle: 'lune', flag: 'FR', lang: 'fr', division: 'Grandmaster', rating: 2702, bestWpm: 211, accuracy: 97.9, races: 1488, trend: -2 },
+  { rank: 6, handle: 'abdo.rush', flag: 'SA', lang: 'ar', division: 'Grandmaster', rating: 2688, bestWpm: 197, accuracy: 98.6, races: 803, trend: 0 },
+  { rank: 7, handle: 'mxl', flag: 'DE', lang: 'en', division: 'Grandmaster', rating: 2674, bestWpm: 205, accuracy: 97.4, races: 2675, trend: 1 },
+  { rank: 8, handle: 'nour', flag: 'JO', lang: 'ar', division: 'Grandmaster', rating: 2659, bestWpm: 192, accuracy: 99.4, races: 611, trend: 4 },
+  { rank: 9, handle: 'thock.dz', flag: 'DZ', lang: 'arabizi', division: 'Grandmaster', rating: 2641, bestWpm: 199, accuracy: 98.0, races: 1129, trend: -1 },
+  { rank: 10, handle: 'priya', flag: 'IN', lang: 'en', division: 'Grandmaster', rating: 2630, bestWpm: 201, accuracy: 97.7, races: 1904, trend: 0 },
+  { rank: 11, handle: 'oliver.w', flag: 'GB', lang: 'en', division: 'Grandmaster', rating: 2612, bestWpm: 194, accuracy: 98.3, races: 744, trend: 2 },
+  { rank: 12, handle: 'hiba', flag: 'TN', lang: 'ar', division: 'Grandmaster', rating: 2598, bestWpm: 186, accuracy: 99.1, races: 520, trend: 5 },
+  { rank: 13, handle: 'drari', flag: 'MA', lang: 'arabizi', division: 'Master', rating: 2584, bestWpm: 191, accuracy: 98.2, races: 688, trend: 2 },
+  { rank: 14, handle: 'khalil', flag: 'MA', lang: 'arabizi', division: 'Master', rating: 2561, bestWpm: 188, accuracy: 97.6, races: 834, trend: -1 },
+  { rank: 15, handle: 'zineb', flag: 'MA', lang: 'arabizi', division: 'Master', rating: 2540, bestWpm: 184, accuracy: 98.9, races: 507, trend: 3 },
+  { rank: 16, handle: 'tariq', flag: 'MA', lang: 'arabizi', division: 'Master', rating: 2518, bestWpm: 181, accuracy: 97.3, races: 921, trend: 0 },
+  { rank: 17, handle: 'safaa', flag: 'MA', lang: 'ar', division: 'Master', rating: 2496, bestWpm: 178, accuracy: 98.5, races: 610, trend: 1 },
+  { rank: 18, handle: 'anass', flag: 'MA', lang: 'ar', division: 'Master', rating: 2472, bestWpm: 176, accuracy: 97.8, races: 742, trend: -2 },
 ]
 
 export const LEAGUE: LeagueRow[] = [

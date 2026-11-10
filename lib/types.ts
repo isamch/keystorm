@@ -1,6 +1,15 @@
-export type Lang = 'en' | 'ar' | 'fr' | 'arabizi'
+export type Lang = 'en' | 'ar' | 'fr' | 'arabizi' | 'es' | 'zgh'
 
-export type NavKey = 'daily' | 'duel' | 'leaderboard' | 'profile'
+export type NavKey =
+  | 'play'
+  | 'daily'
+  | 'duel'
+  | 'rooms'
+  | 'arena'
+  | 'admin'
+  | 'store'
+  | 'leaderboard'
+  | 'profile'
 
 export type RunStats = {
   wpm: number
@@ -21,6 +30,8 @@ export type LastRun = {
   mode: RunMode
   stats: RunStats
   outcome?: Outcome
+  opponent?: Opponent
+  duration?: number
 }
 
 export type LangMeta = {
@@ -34,6 +45,7 @@ export type LeaderRow = {
   rank: number
   handle: string
   flag: string
+  lang: Lang
   division: string
   rating: number
   bestWpm: number
@@ -106,6 +118,7 @@ export type Me = {
     losses: number
   }
   globalRank: number
+  countryRank: number
 }
 
 export type GauntletData = {
@@ -123,6 +136,7 @@ export type LeaderboardData = {
 
 export type ProfileData = {
   me: Me
+  isMe: boolean
   weeklyWpm: number[]
   weeklyAcc: number[]
   recentRuns: RecentRun[]
@@ -134,4 +148,5 @@ export type DuelSetup = {
   text: string
   me: Me
   opponent: Opponent
+  bot: Opponent
 }

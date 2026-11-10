@@ -4,11 +4,11 @@ import { Flame } from 'lucide-react'
 import { ME } from '@/lib/mock-data'
 import type { NavKey } from '@/lib/types'
 
-const NAV: { key: NavKey; label: string; href: string }[] = [
-  { key: 'daily', label: 'Daily', href: '/daily' },
+const NAV: { key: NavKey; label: string; short?: string; href: string }[] = [
+  { key: 'play', label: 'Play', href: '/play' },
   { key: 'duel', label: 'Duel', href: '/duel' },
-  { key: 'leaderboard', label: 'Leaderboard', href: '/leaderboard' },
-  { key: 'profile', label: 'Profile', href: '/profile/isam' },
+  { key: 'rooms', label: 'Rooms', href: '/rooms' },
+  { key: 'leaderboard', label: 'Leaderboard', short: 'Ranks', href: '/leaderboard' },
 ]
 
 type Props = {
@@ -21,7 +21,7 @@ type Props = {
 export function TopBar({ active, quiet = false, guest = false }: Props) {
   return (
     <header
-      className={`flex h-14 shrink-0 items-center gap-4 border-b border-line px-4 transition-opacity duration-200 ease-out sm:gap-8 sm:px-8 ${
+      className={`flex h-14 shrink-0 items-center gap-3 border-b border-line px-3 transition-opacity duration-200 ease-out sm:gap-8 sm:px-8 ${
         quiet ? 'pointer-events-none opacity-15' : 'opacity-100'
       }`}
     >
@@ -33,15 +33,22 @@ export function TopBar({ active, quiet = false, guest = false }: Props) {
           <Link
             key={n.key}
             href={n.href}
-            className={`shrink-0 whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors duration-150 ease-out sm:px-3 ${
+            className={`shrink-0 whitespace-nowrap rounded-md px-2 py-1.5 text-[13px] font-medium transition-colors duration-150 ease-out sm:px-3 sm:text-sm ${
               active === n.key ? 'bg-raise text-fg' : 'text-mute hover:text-fg'
             }`}
           >
-            {n.label}
+            {n.short ? (
+              <>
+                <span className="sm:hidden">{n.short}</span>
+                <span className="hidden sm:inline">{n.label}</span>
+              </>
+            ) : (
+              n.label
+            )}
           </Link>
         ))}
       </nav>
-      <div className="ml-auto flex shrink-0 items-center gap-3 text-sm sm:gap-4">
+      <div className="ml-auto flex shrink-0 items-center gap-2 text-sm sm:gap-4">
         {guest ? (
           <span className="hidden whitespace-nowrap text-mute sm:inline">Playing as guest</span>
         ) : (
@@ -57,7 +64,9 @@ export function TopBar({ active, quiet = false, guest = false }: Props) {
         )}
         <Link
           href="/profile/isam"
-          className="grid h-8 w-8 place-items-center rounded-full bg-warm text-xs font-bold text-warm-ink"
+          className={`grid h-8 w-8 place-items-center rounded-full bg-warm text-xs font-bold text-warm-ink ${
+            active === 'profile' ? 'ring-2 ring-warm/70 ring-offset-2 ring-offset-ink' : ''
+          }`}
           aria-label="Your profile"
         >
           {guest ? '?' : 'IS'}

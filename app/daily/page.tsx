@@ -1,8 +1,15 @@
+import type { Metadata } from 'next'
+
 import { DailyGauntlet } from '@/components/daily-gauntlet'
 import { getGauntlet } from '@/lib/mock-api'
 import type { Lang } from '@/lib/types'
 
-const LANGS: Lang[] = ['en', 'ar', 'fr', 'arabizi']
+const LANGS: Lang[] = ['en', 'ar', 'fr', 'arabizi', 'es', 'zgh']
+
+export const metadata: Metadata = {
+  title: 'Daily Gauntlet — Keystorm',
+  description: 'One text, three attempts, everyone in the world on the same words. Today unlocks in a few hours.',
+}
 
 type Props = {
   searchParams: Promise<{ guest?: string; lang?: string }>

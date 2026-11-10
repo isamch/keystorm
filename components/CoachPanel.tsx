@@ -8,7 +8,7 @@ const ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm']
 
 const ARABIC = /[\u0600-\u06FF]/
 
-export function CoachPanel() {
+export function CoachPanel({ onDrill }: { onDrill?: () => void }) {
   const maxMs = Math.max(...BIGRAMS_SLOW.map((b) => b.ms))
   return (
     <div className="flex flex-col gap-10 pb-10">
@@ -20,7 +20,10 @@ export function CoachPanel() {
             th · ou · ea · <span className="font-arabic">ي→ة</span>
           </p>
         </div>
-        <button className="flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-fg px-5 py-2.5 text-sm font-bold text-ink transition-transform duration-100 ease-out active:scale-[0.98]">
+        <button
+          onClick={onDrill}
+          className="flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-fg px-5 py-2.5 text-sm font-bold text-ink transition-transform duration-100 ease-out active:scale-[0.98]"
+        >
           <Play className="h-4 w-4" /> Start 90s drill
         </button>
       </div>

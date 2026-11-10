@@ -1,4 +1,11 @@
+import type { Metadata } from 'next'
+
 import { ResultCoach } from '@/components/result-coach'
+
+export const metadata: Metadata = {
+  title: 'Result & Coach — Keystorm',
+  description: 'Your run, your share card, and the coach that explains exactly where the seconds went.',
+}
 
 type Props = {
   searchParams: Promise<{ guest?: string }>

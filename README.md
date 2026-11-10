@@ -26,8 +26,13 @@ npm run typecheck  # tsc --noEmit
 | Route | Screen |
 |---|---|
 | `/` | Landing page — animated hero, live typing demo, pillars, coach, languages, arena |
+| `/play` | Mode hub — Duel, Battle Royale, Rooms, Daily |
+| `/arena` | Mock Battle Royale — 5 players, 3 rounds, elimination |
+| `/rooms` | Public room list, create room, join by Room ID |
+| `/room/[roomId]` | Room lobby, private code, 3-round room race |
+| `/admin` | Mock owner dashboard — settings for BR, rooms, flags |
 | `/daily` | Daily Gauntlet (playable immediately) |
-| `/duel` | Ranked duel — matchmaking, countdown, race |
+| `/duel` | Casual duel — matchmaking, countdown, race |
 | `/result` | Result + Coach analysis + share card (reads the last run) |
 | `/leaderboard` | Global / Arabic / Arabizi / Morocco leaderboard + weekly league |
 | `/profile/isam` | Public profile, graphs, rivals |
@@ -53,9 +58,14 @@ Everything is currently mocked:
 
 - `lib/mock-data.ts` holds the fixtures.
 - `lib/mock-api.ts` exposes async functions (`getGauntlet`, `getDuelSetup`,
-  `getLeaderboard`, `getProfile`) with a small artificial latency. Server
-  components call them today; replace the bodies with real requests later
-  without touching the UI.
+  `getLeaderboard`, `getProfile`) with a small artificial latency.
+- `lib/game.ts` holds mock owner settings, rooms, and arena helpers.
+- Owner settings and rooms persist in `localStorage`; new rooms snapshot
+  settings, and live rooms are not rewritten.
+- `/admin` is open in mock mode; production requires the owner role.
 
 The last completed run is kept in `sessionStorage` so `/result` survives a
 refresh. Opening `/result` directly falls back to a sample run.
+
+Planning docs for modes, rooms, text, economy, architecture, and QA live in
+`.documents/`.

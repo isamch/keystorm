@@ -3,10 +3,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { X } from 'lucide-react'
+import { ArrowRight, Clock, Ghost, ShieldCheck, User, X } from 'lucide-react'
 
+import { AppFrame } from '@/components/AppFrame'
 import { Keyboard } from '@/components/Keyboard'
-import { TopBar } from '@/components/TopBar'
 import { TypingText } from '@/components/TypingText'
 import { useLastRun } from '@/app/providers'
 import { useTyping, type RunStats } from '@/hooks/use-typing'
@@ -15,47 +15,59 @@ import type { DuelSetup, Opponent } from '@/lib/types'
 type Props = {
   setup: DuelSetup
   duration?: number
+  initialMode?: 'human' | 'bot'
+  challenging?: string
 }
 
-type Phase = 'searching' | 'countdown' | 'racing' | 'done'
+type Phase = 'lobby' | 'searching' | 'countdown' | 'racing' | 'done'
+type Mode = 'human' | 'bot'
 
-export function RankedDuel({ setup, duration = 60 }: Props) {
+const DURATIONS = [30, 60, 120] as const
+
+export function RankedDuel({ setup, duration = 60, initialMode = 'human', challenging }: Props) {
   const router = useRouter()
   const { setLast } = useLastRun()
-  const opp = setup.opponent
-  const [phase, setPhase] = useState<Phase>('searching')
+  const [phase, setPhase] = useState<Phase>('lobby')
+  const [mode, setMode] = useState<Mode>(initialMode)
+  const [limit, setLimit] = useState(duration)
   const [waited, setWaited] = useState(0)
   const [count, setCount] = useState(3)
   const [oppIndex, setOppIndex] = useState(0)
   const [outcome, setOutcome] = useState<'win' | 'loss' | null>(null)
   const raceStart = useRef<number | null>(null)
 
-  const engine = useTyping(setup.text, {
-    enabled: phase === 'racing',
-    timeLimit: duration,
-    onFinish: (s) => end(s),
-  })
+  const opp = mode === 'bot' ? setup.bot : setup.opponent
 
   const end = (s: RunStats, forced?: 'win' | 'loss') => {
     if (outcome) return
-    const result = forced ?? (engine.typed.length + 1 >= oppIndex ? 'win' : 'loss')
+    const myCorrect = Math.round((s.netCpm * s.seconds) / 60)
+    const result = forced ?? (myCorrect >= oppIndex ? 'win' : 'loss')
     setOutcome(result)
     setPhase('done')
     window.setTimeout(() => {
-      setLast({ mode: 'duel', stats: s, outcome: result })
+      setLast({ mode: 'duel', stats: s, outcome: result, opponent: opp, duration: limit })
       router.push('/result')
-    }, 900)
+    }, 1400)
   }
 
-  // Queue: widen the rating window; a human is found at 2.5s, otherwise a labelled ghost
+  const engine = useTyping(setup.text, {
+    enabled: phase === 'racing',
+    timeLimit: limit,
+    onFinish: (s) => end(s),
+  })
+
+  // Queue: widen the rating window; a human is found quickly, otherwise a labelled ghost
   useEffect(() => {
     if (phase !== 'searching') return
     const id = window.setInterval(() => setWaited((w) => w + 0.1), 100)
     return () => window.clearInterval(id)
   }, [phase])
+
   useEffect(() => {
-    if (phase === 'searching' && waited >= (opp.isBot ? 4 : 2.5)) setPhase('countdown')
-  }, [waited, phase, opp.isBot])
+    if (phase !== 'searching') return
+    const threshold = mode === 'bot' ? 1.6 : 2.5
+    if (waited >= threshold) setPhase('countdown')
+  }, [waited, phase, mode])
 
   // Synchronised countdown
   useEffect(() => {
@@ -101,21 +113,81 @@ export function RankedDuel({ setup, duration = 60 }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [oppIndex])
 
+  const forfeit = () => {
+    if (phase !== 'racing') return
+    const sec = Math.max(1, engine.elapsed)
+    const correct = engine.typed.filter((c, i) => c === engine.chars[i]).length
+    end(
+      {
+        wpm: Math.round(correct / (sec / 60) / 5),
+        netCpm: Math.round(correct / (sec / 60)),
+        rawCpm: Math.round(engine.typed.length / (sec / 60)),
+        accuracy: Math.round(engine.live.accuracy * 10) / 10,
+        consistency: 62,
+        seconds: Math.round(sec * 10) / 10,
+        grid: Array.from({ length: Math.max(1, Math.ceil(sec / 5)) }, () => true),
+      },
+      'loss',
+    )
+  }
+
+  const forfeitRef = useRef(forfeit)
+  forfeitRef.current = forfeit
+
+  useEffect(() => {
+    if (phase !== 'racing') return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        forfeitRef.current()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [phase])
+
+  const startQueue = () => {
+    engine.reset()
+    raceStart.current = null
+    setWaited(0)
+    setCount(3)
+    setOppIndex(0)
+    setOutcome(null)
+    setPhase('searching')
+  }
+
+  const cancelSearch = () => {
+    setWaited(0)
+    setCount(3)
+    setPhase('lobby')
+  }
+
   const racing = phase === 'racing'
-  const remaining = Math.max(0, duration - engine.elapsed)
+  const remaining = Math.max(0, limit - engine.elapsed)
 
   return (
-    <div className="flex h-screen flex-col bg-ink text-fg">
-      <TopBar active="duel" quiet={racing} />
-
+    <AppFrame active="duel" quiet={racing}>
       <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        {phase === 'lobby' && (
+          <Lobby
+            me={setup.me}
+            mode={mode}
+            onMode={setMode}
+            limit={limit}
+            onLimit={setLimit}
+            onStart={startQueue}
+            onLeave={() => router.push('/daily')}
+            challenging={challenging}
+          />
+        )}
+
         {phase === 'searching' && (
           <Searching
             waited={waited}
-            isBot={opp.isBot}
-            duration={duration}
+            mode={mode}
+            duration={limit}
             rating={setup.me.rating}
-            onCancel={() => router.push('/daily')}
+            onCancel={cancelSearch}
           />
         )}
 
@@ -176,24 +248,161 @@ export function RankedDuel({ setup, duration = 60 }: Props) {
             </div>
 
             {racing && !engine.started && (
-              <p className="mt-6 text-sm text-mute">Go — start typing. First to finish wins.</p>
+              <p className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-mute">
+                <span>Go — start typing. First to finish wins.</span>
+                <span className="flex items-center gap-1.5">
+                  <kbd className="rounded border border-line px-1.5 font-mono text-xs">Esc</kbd> forfeits
+                </span>
+              </p>
             )}
           </div>
         )}
       </main>
+    </AppFrame>
+  )
+}
+
+function Lobby({
+  me,
+  mode,
+  onMode,
+  limit,
+  onLimit,
+  onStart,
+  onLeave,
+  challenging,
+}: {
+  me: DuelSetup['me']
+  mode: Mode
+  onMode: (m: Mode) => void
+  limit: number
+  onLimit: (d: number) => void
+  onStart: () => void
+  onLeave: () => void
+  challenging?: string
+}) {
+  return (
+    <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center px-5 py-12 sm:px-8">
+      <p className="text-sm font-medium text-mute">Ranked arena · English text</p>
+      <h1 className="mt-2 text-4xl font-black tracking-tight sm:text-5xl">Choose your duel</h1>
+      <p className="mt-3 max-w-lg text-base leading-relaxed text-dim">
+        One text, one clock, no excuses. You&apos;re <span className="font-semibold text-fg">@{me.handle}</span> at{' '}
+        <span className="tabular font-mono text-fg">{me.rating}</span> · {me.division}.
+      </p>
+      {challenging && (
+        <p className="mt-2 text-sm font-semibold text-cold">
+          Challenge: @{challenging}
+        </p>
+      )}
+
+      <div className="mt-8 grid gap-3 sm:grid-cols-2">
+        <ModeCard
+          selected={mode === 'human'}
+          onClick={() => onMode('human')}
+          icon={<User className="h-4 w-4" />}
+          title="Human"
+          line="Ranked · rating on the line"
+          note="Closest rating. Window widens every 5s."
+        />
+        <ModeCard
+          selected={mode === 'bot'}
+          onClick={() => onMode('bot')}
+          icon={<Ghost className="h-4 w-4" />}
+          title="Pacing ghost"
+          line="Practice · unrated"
+          note="A ghost at 94% of your speed. No rating change."
+        />
+      </div>
+
+      <div className="mt-8 flex flex-wrap items-end justify-between gap-4 border-t border-line pt-6">
+        <div>
+          <p className="text-sm font-semibold">Race length</p>
+          <div className="mt-2 flex gap-2" role="group" aria-label="Race length">
+            {DURATIONS.map((d) => (
+              <button
+                key={d}
+                onClick={() => onLimit(d)}
+                aria-pressed={limit === d}
+                className={`tabular flex items-center gap-1.5 rounded-lg border px-3 py-2 font-mono text-sm font-semibold transition-colors duration-150 ease-out ${
+                  limit === d ? 'border-warm bg-warm/10 text-warm' : 'border-line text-mute hover:bg-raise hover:text-fg'
+                }`}
+              >
+                <Clock className="h-3.5 w-3.5" />
+                {d}s
+              </button>
+            ))}
+          </div>
+        </div>
+        <p className="flex items-center gap-1.5 text-xs text-mute">
+          <ShieldCheck className="h-3.5 w-3.5" />
+          {mode === 'human' ? 'Rated · anti-cheat on' : 'Unrated · no rank change'}
+        </p>
+      </div>
+
+      <div className="mt-8 flex flex-wrap items-center gap-3">
+        <button
+          onClick={onStart}
+          className="flex items-center gap-2 whitespace-nowrap rounded-lg bg-warm px-5 py-3 text-sm font-bold text-warm-ink transition-transform duration-100 ease-out active:scale-[0.98]"
+        >
+          Find opponent <ArrowRight className="h-4 w-4" />
+        </button>
+        <button
+          onClick={onLeave}
+          className="whitespace-nowrap rounded-lg border border-line px-4 py-3 text-sm font-semibold text-dim transition-colors duration-150 ease-out hover:bg-raise hover:text-fg"
+        >
+          Daily Gauntlet
+        </button>
+        <span className="text-xs text-mute sm:ml-auto">Esc forfeits once the race starts</span>
+      </div>
     </div>
+  )
+}
+
+function ModeCard({
+  selected,
+  onClick,
+  icon,
+  title,
+  line,
+  note,
+}: {
+  selected: boolean
+  onClick: () => void
+  icon: React.ReactNode
+  title: string
+  line: string
+  note: string
+}) {
+  return (
+    <button
+      onClick={onClick}
+      aria-pressed={selected}
+      className={`rounded-xl border p-4 text-left transition-colors duration-150 ease-out ${
+        selected ? 'border-warm bg-warm/[0.07]' : 'border-line hover:bg-raise'
+      }`}
+    >
+      <span className="flex items-center justify-between">
+        <span className={`flex items-center gap-2 text-sm font-bold ${selected ? 'text-warm' : 'text-fg'}`}>
+          {icon}
+          {title}
+        </span>
+        <span className={`h-2 w-2 rounded-full ${selected ? 'bg-warm' : 'border border-line'}`} />
+      </span>
+      <span className="mt-2 block text-sm text-dim">{line}</span>
+      <span className="mt-1 block text-xs text-mute">{note}</span>
+    </button>
   )
 }
 
 function Searching({
   waited,
-  isBot,
+  mode,
   duration,
   rating,
   onCancel,
 }: {
   waited: number
-  isBot: boolean
+  mode: Mode
   duration: number
   rating: number
   onCancel: () => void
@@ -201,7 +410,9 @@ function Searching({
   const range = Math.min(400, 100 + Math.floor(waited / 1.25) * 100)
   return (
     <div className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center px-5 py-12 sm:px-8">
-      <p className="text-sm font-medium text-mute">Ranked · {duration}s · English</p>
+      <p className="text-sm font-medium text-mute">
+        {mode === 'bot' ? 'Practice' : 'Ranked'} · {duration}s · English
+      </p>
       <h1 className="mt-2 text-4xl font-black tracking-tight sm:text-5xl">Finding your opponent</h1>
       <div className="mt-10 flex items-baseline gap-3">
         <span className="tabular font-mono text-6xl font-bold text-warm">{waited.toFixed(1)}</span>
@@ -210,9 +421,9 @@ function Searching({
 
       <div className="mt-8 border-t border-line pt-6">
         <div className="flex justify-between text-sm">
-          <span className="text-dim">Rating window</span>
+          <span className="text-dim">{mode === 'bot' ? 'Ghost pace' : 'Rating window'}</span>
           <span className="tabular font-mono">
-            {rating - range} – {rating + range}
+            {mode === 'bot' ? '94% of your speed' : `${rating - range} – ${rating + range}`}
           </span>
         </div>
         <div className="relative mt-3 h-1.5 rounded-full bg-line">
@@ -224,9 +435,9 @@ function Searching({
           <span className="absolute -top-1 left-1/2 h-3.5 w-0.5 -translate-x-1/2 bg-fg" />
         </div>
         <p className="mt-4 text-sm text-mute">
-          {isBot && waited > 2.5
-            ? 'No human found — matching you with a pacing ghost at 94% of your speed. Not rated.'
-            : 'Widens every 5 seconds. If no one is found in 12s, you race a labelled pacing ghost — never an empty lobby.'}
+          {mode === 'bot'
+            ? 'Matching you with a pacing ghost at 94% of your speed. Not rated.'
+            : 'Widens every 5 seconds. If no one is found, you race a labelled pacing ghost — never an empty lobby.'}
         </p>
       </div>
 
@@ -234,7 +445,7 @@ function Searching({
         onClick={onCancel}
         className="mt-10 flex items-center gap-2 self-start whitespace-nowrap rounded-lg border border-line px-4 py-2.5 text-sm font-semibold transition-colors duration-150 ease-out hover:bg-raise"
       >
-        <X className="h-4 w-4" /> Leave queue
+        <X className="h-4 w-4" /> Back to lobby
       </button>
     </div>
   )
