@@ -131,3 +131,240 @@ body {
     animation: none;
   }
 }
+
+/* Cosmic app backdrop: GPU-light, CSS-only, decorative --------------------- */
+
+.cosmic-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+  background: #090a0c;
+}
+
+.cosmic-base {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(58% 42% at 50% -12%, color-mix(in srgb, var(--cosmic-a) 12%, transparent), transparent 74%),
+    radial-gradient(42% 38% at 92% 16%, color-mix(in srgb, var(--cosmic-b) 10%, transparent), transparent 76%),
+    radial-gradient(50% 42% at 4% 72%, color-mix(in srgb, var(--cosmic-a) 7%, transparent), transparent 78%),
+    linear-gradient(180deg, #0c0e12 0%, #090a0c 46%, #07080a 100%);
+}
+
+.cosmic-nebula {
+  position: absolute;
+  border-radius: 999px;
+  filter: blur(clamp(54px, 8vw, 110px));
+  opacity: 0.42;
+  mix-blend-mode: screen;
+  will-change: transform;
+}
+
+.cosmic-nebula-a {
+  top: -18%;
+  left: -12%;
+  width: min(68vw, 980px);
+  height: min(68vw, 980px);
+  background: radial-gradient(circle, var(--cosmic-a) 0%, transparent 68%);
+  animation: cosmic-drift-a 46s ease-in-out infinite alternate;
+}
+
+.cosmic-nebula-b {
+  right: -16%;
+  bottom: -24%;
+  width: min(62vw, 900px);
+  height: min(62vw, 900px);
+  background: radial-gradient(circle, var(--cosmic-b) 0%, transparent 66%);
+  opacity: 0.3;
+  animation: cosmic-drift-b 62s ease-in-out infinite alternate;
+}
+
+.cosmic-stars {
+  position: absolute;
+  inset: -18%;
+  background-repeat: repeat;
+  will-change: transform;
+}
+
+.cosmic-stars-a {
+  opacity: 0.5;
+  background-image:
+    radial-gradient(1.2px 1.2px at 24px 34px, rgba(255, 255, 255, 0.9) 50%, transparent 53%),
+    radial-gradient(1px 1px at 148px 92px, rgba(255, 255, 255, 0.72) 50%, transparent 53%),
+    radial-gradient(1.5px 1.5px at 84px 190px, rgba(255, 255, 255, 0.58) 50%, transparent 53%),
+    radial-gradient(1px 1px at 214px 52px, rgba(255, 255, 255, 0.46) 50%, transparent 53%);
+  background-size: 260px 260px, 420px 420px, 180px 180px, 330px 330px;
+  animation: cosmic-stars-drift 190s linear infinite alternate;
+}
+
+.cosmic-stars-b {
+  opacity: 0.32;
+  background-image:
+    radial-gradient(1px 1px at 64px 26px, rgba(220, 232, 255, 0.8) 50%, transparent 53%),
+    radial-gradient(1.4px 1.4px at 182px 148px, rgba(255, 255, 255, 0.62) 50%, transparent 53%),
+    radial-gradient(0.9px 0.9px at 44px 220px, rgba(255, 255, 255, 0.5) 50%, transparent 53%);
+  background-size: 380px 380px, 290px 290px, 520px 520px;
+  animation:
+    cosmic-stars-drift-reverse 260s linear infinite alternate,
+    cosmic-twinkle 7s ease-in-out infinite alternate;
+}
+
+.cosmic-stars-c {
+  inset: -8%;
+  opacity: 0.2;
+  background-image:
+    radial-gradient(1.6px 1.6px at 92px 64px, color-mix(in srgb, var(--cosmic-a) 70%, white) 50%, transparent 54%),
+    radial-gradient(1px 1px at 260px 180px, color-mix(in srgb, var(--cosmic-b) 70%, white) 50%, transparent 54%);
+  background-size: 540px 540px, 460px 460px;
+  animation: cosmic-twinkle 9s ease-in-out infinite alternate;
+}
+
+.cosmic-orbit {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(110vw, 1380px);
+  height: auto;
+  opacity: 0.9;
+  transform: translate(-50%, -50%);
+  animation: cosmic-orbit-spin 180s linear infinite;
+}
+
+.cosmic-shooting {
+  position: absolute;
+  width: 170px;
+  height: 1px;
+  opacity: 0;
+  background: linear-gradient(90deg, transparent, var(--cosmic-a));
+  filter: drop-shadow(0 0 5px var(--cosmic-a));
+  animation: cosmic-shoot 16s ease-in infinite;
+}
+
+.cosmic-shooting-a {
+  top: 16%;
+  left: 68%;
+  transform: rotate(148deg);
+}
+
+.cosmic-shooting-b {
+  top: 28%;
+  left: 92%;
+  width: 120px;
+  background: linear-gradient(90deg, transparent, var(--cosmic-b));
+  filter: drop-shadow(0 0 5px var(--cosmic-b));
+  animation-delay: 8s;
+  animation-duration: 19s;
+  transform: rotate(148deg);
+}
+
+.cosmic-quiet {
+  opacity: 0.42;
+}
+
+.cosmic-quiet .cosmic-nebula,
+.cosmic-quiet .cosmic-stars,
+.cosmic-quiet .cosmic-orbit,
+.cosmic-quiet .cosmic-shooting {
+  animation-play-state: paused;
+}
+
+@keyframes cosmic-drift-a {
+  from {
+    transform: translate3d(-4%, -3%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(9%, 7%, 0) scale(1.16);
+  }
+}
+
+@keyframes cosmic-drift-b {
+  from {
+    transform: translate3d(4%, 5%, 0) scale(1.08);
+  }
+  to {
+    transform: translate3d(-8%, -6%, 0) scale(0.94);
+  }
+}
+
+@keyframes cosmic-stars-drift {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-2.5%, 2%, 0);
+  }
+}
+
+@keyframes cosmic-stars-drift-reverse {
+  from {
+    transform: translate3d(1.5%, -1%, 0);
+  }
+  to {
+    transform: translate3d(-2%, 2.5%, 0);
+  }
+}
+
+@keyframes cosmic-twinkle {
+  0%,
+  100% {
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@keyframes cosmic-orbit-spin {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@keyframes cosmic-shoot {
+  0%,
+  91% {
+    opacity: 0;
+  }
+  92% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-560px, 350px, 0) rotate(148deg) scaleX(1);
+  }
+}
+
+@media (max-width: 640px) {
+  .cosmic-nebula {
+    filter: blur(54px);
+    opacity: 0.32;
+  }
+  .cosmic-stars-a {
+    opacity: 0.4;
+  }
+  .cosmic-orbit {
+    width: 150vw;
+    opacity: 0.6;
+  }
+  .cosmic-shooting-b {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cosmic-nebula,
+  .cosmic-stars,
+  .cosmic-orbit,
+  .cosmic-shooting {
+    animation: none !important;
+  }
+  .cosmic-shooting {
+    display: none;
+  }
+}

@@ -4,6 +4,7 @@ import Link from 'next/link'
 import {
   ArrowRight,
   ArrowUpRight,
+  BookOpen,
   CalendarDays,
   Crown,
   DoorOpen,
@@ -69,6 +70,17 @@ export function PlayHub() {
       badge: 'Today',
       meta: [`${settings.dailyAttempts} attempts`, 'Same text for all'],
       accent: 'warm',
+    },
+    {
+      href: '/practice',
+      icon: Keyboard,
+      eyebrow: 'No rating',
+      title: 'Free Play',
+      body: 'Pick a timer, word count, quote, or your own text. Practise solo or race the bot.',
+      image: '/modes/free-play.svg',
+      badge: 'Guest ok',
+      meta: [`${settings.practiceDefaultSeconds}s default`, 'Custom text'],
+      accent: 'cold',
     },
   ]
 
@@ -183,7 +195,7 @@ export function PlayHub() {
               <span className="hidden text-xs text-mute sm:block">Same text. Different stakes.</span>
             </div>
 
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
               {modes.map((mode) => (
                 <ModeCard key={mode.href} mode={mode} />
               ))}
@@ -205,20 +217,19 @@ export function PlayHub() {
               <ArrowUpRight className="ml-auto h-4 w-4 shrink-0 text-faint transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
             </Link>
 
-            <div className="flex items-center gap-3 rounded-xl border border-line bg-panel/40 p-4">
-              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-raise text-mute">
-                <Keyboard className="h-4 w-4" />
+            <Link
+              href="/blog"
+              className={`group flex items-center gap-3 rounded-xl border border-line bg-panel/60 p-4 transition-colors hover:border-warm/40 hover:bg-panel ${focusRing}`}
+            >
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-raise text-warm">
+                <BookOpen className="h-4 w-4" />
               </div>
               <div className="min-w-0">
-                <p className="flex items-center gap-2 text-sm font-semibold text-dim">
-                  Free play
-                  <span className="rounded-full border border-line px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-mute">
-                    Soon
-                  </span>
-                </p>
-                <p className="mt-0.5 truncate text-xs text-mute">A quiet place to practise before a race.</p>
+                <p className="text-sm font-semibold">Field notes</p>
+                <p className="mt-0.5 truncate text-xs text-mute">Typing guides, drills, and mode breakdowns.</p>
               </div>
-            </div>
+              <ArrowUpRight className="ml-auto h-4 w-4 shrink-0 text-faint transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+            </Link>
           </div>
 
           <div className="mt-6 grid gap-3 rounded-xl border border-line bg-panel/60 p-5 sm:grid-cols-2">

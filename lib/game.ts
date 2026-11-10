@@ -46,11 +46,29 @@ export type GameSettings = {
   roomDefaultVisibility: RoomVisibility
   roomCodeLength: number
   roomIdleMinutes: number
+  practiceDefaultSeconds: number
+  practiceDefaultWords: number
+  practiceCustomText: boolean
+  practiceCodeMode: boolean
+  googleAuthEnabled: boolean
+  emailAuthEnabled: boolean
+  requireEmailVerification: boolean
+  guestPracticeEnabled: boolean
+  guestDuelEnabled: boolean
+  maintenanceMode: boolean
+  blogEnabled: boolean
+  sparksPerRace: number
+  dailyDiamonds: number
+  maintenanceMessage: string
   flags: {
     arena: boolean
     rooms: boolean
     store: boolean
     ranked: boolean
+    duel: boolean
+    daily: boolean
+    practice: boolean
+    blog: boolean
   }
 }
 
@@ -78,7 +96,30 @@ export const DEFAULT_SETTINGS: GameSettings = {
   roomDefaultVisibility: 'public',
   roomCodeLength: 6,
   roomIdleMinutes: 30,
-  flags: { arena: true, rooms: true, store: false, ranked: false },
+  practiceDefaultSeconds: 60,
+  practiceDefaultWords: 25,
+  practiceCustomText: true,
+  practiceCodeMode: true,
+  googleAuthEnabled: true,
+  emailAuthEnabled: true,
+  requireEmailVerification: true,
+  guestPracticeEnabled: true,
+  guestDuelEnabled: true,
+  maintenanceMode: false,
+  blogEnabled: true,
+  sparksPerRace: 12,
+  dailyDiamonds: 2,
+  maintenanceMessage: 'Keystorm is getting a quick tune-up. Back in a few minutes.',
+  flags: {
+    arena: true,
+    rooms: true,
+    store: false,
+    ranked: false,
+    duel: true,
+    daily: true,
+    practice: true,
+    blog: true,
+  },
 }
 
 export const CATEGORY_LABELS: Record<RoomCategory, string> = {
@@ -97,6 +138,7 @@ export const ARENA_TEXTS = [
 ]
 
 const SETTINGS_KEY = 'keystorm:game-settings:v1'
+const SETTINGS_DRAFT_KEY = 'keystorm:game-settings-draft:v1'
 const ROOMS_KEY = 'keystorm:rooms:v1'
 const LOG_KEY = 'keystorm:admin-log:v1'
 
@@ -121,6 +163,13 @@ function writeJson(key: string, value: unknown) {
   } catch {}
 }
 
+function removeJson(key: string) {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.removeItem(key)
+  } catch {}
+}
+
 export function loadSettings(): GameSettings {
   const saved = readJson<Partial<GameSettings>>(SETTINGS_KEY)
   if (!saved) return cloneSettings(DEFAULT_SETTINGS)
@@ -133,6 +182,24 @@ export function loadSettings(): GameSettings {
 
 export function saveSettings(settings: GameSettings) {
   writeJson(SETTINGS_KEY, settings)
+}
+
+export function loadSettingsDraft(): GameSettings | null {
+  const saved = readJson<Partial<GameSettings>>(SETTINGS_DRAFT_KEY)
+  if (!saved) return null
+  return cloneSettings({
+    ...DEFAULT_SETTINGS,
+    ...saved,
+    flags: { ...DEFAULT_SETTINGS.flags, ...(saved.flags ?? {}) },
+  })
+}
+
+export function saveSettingsDraft(settings: GameSettings) {
+  writeJson(SETTINGS_DRAFT_KEY, settings)
+}
+
+export function clearSettingsDraft() {
+  removeJson(SETTINGS_DRAFT_KEY)
 }
 
 export function resetStoredSettings() {

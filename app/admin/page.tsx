@@ -3,8 +3,9 @@ import type { Metadata } from 'next'
 import { AdminDashboard } from '@/components/AdminDashboard'
 
 export const metadata: Metadata = {
-  title: 'Owner settings — Keystorm',
-  description: 'Mock owner dashboard for game mode and room settings.',
+  title: 'Overview — Keystorm owner',
+  description: 'Owner-only controls for users, rooms, game settings, and content.',
+  robots: { index: false, follow: false },
 }
 
 export default function AdminPage() {

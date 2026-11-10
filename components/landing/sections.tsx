@@ -694,6 +694,7 @@ export function LandingFooter() {
             { label: 'The coach', href: '#coach' },
             { label: 'Languages', href: '#languages' },
             { label: 'Arena Nights', href: '#arena' },
+            { label: 'Field notes', href: '/blog' },
           ]}
         />
       </div>

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { Archivo, IBM_Plex_Sans_Arabic, JetBrains_Mono, Noto_Sans_Tifinagh } from 'next/font/google'
 
 import { Providers } from './providers'
+import { SITE_NAME, SITE_URL } from '@/lib/site'
 import './globals.css'
 
 const archivo = Archivo({
@@ -33,9 +34,16 @@ const tifinagh = Noto_Sans_Tifinagh({
 })
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: 'Keystorm — Competitive Typing Arena',
   description:
     'Typing is a sport. Keystorm is its arena: 60-second ranked duels, a daily gauntlet, a coach that explains your misses, and first-class Arabic support.',
+  applicationName: SITE_NAME,
+  openGraph: {
+    siteName: SITE_NAME,
+    type: 'website',
+    locale: 'en_US',
+  },
 }
 
 export const viewport: Viewport = {

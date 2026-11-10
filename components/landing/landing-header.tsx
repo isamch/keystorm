@@ -13,6 +13,7 @@ const LINKS = [
   { href: '#coach', label: 'Coach' },
   { href: '#languages', label: 'Languages' },
   { href: '#leaderboard', label: 'Leaderboard' },
+  { href: '/blog', label: 'Blog' },
 ]
 
 export function LandingHeader() {
@@ -64,7 +65,7 @@ export function LandingHeader() {
             Leaderboard
           </Link>
           <Link
-            href="/daily"
+            href="/practice"
             className="group inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-warm px-4 py-2 text-sm font-bold text-warm-ink transition-transform duration-100 active:scale-[0.98]"
           >
             Play free
