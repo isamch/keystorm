@@ -2,113 +2,226 @@
 
 import Link from 'next/link'
 import {
+  ArrowRight,
   ArrowUpRight,
   CalendarDays,
   Crown,
+  DoorOpen,
   GraduationCap,
   Keyboard,
   Lock,
   Settings2,
   Swords,
   Trophy,
-  Users,
-  Zap,
 } from 'lucide-react'
 
 import { AppFrame } from '@/components/AppFrame'
 import { useGameSettings } from '@/lib/game'
 
+const focusRing =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-warm focus-visible:ring-offset-2 focus-visible:ring-offset-ink'
+
+type Mode = {
+  href: string
+  icon: typeof Swords
+  eyebrow: string
+  title: string
+  body: string
+  image: string
+  badge: string
+  meta: string[]
+  accent: 'warm' | 'cold'
+}
+
 export function PlayHub() {
   const { settings } = useGameSettings()
+
+  const modes: Mode[] = [
+    {
+      href: '/duel',
+      icon: Swords,
+      eyebrow: 'Casual 1v1',
+      title: 'Duel',
+      body: 'The same text, two players, one finish line. A fast race with no rating on the line.',
+      image: '/modes/duel.svg',
+      badge: 'Unranked',
+      meta: [`${settings.duelDefaultSeconds}s default`, 'First to finish'],
+      accent: 'warm',
+    },
+    {
+      href: '/rooms',
+      icon: DoorOpen,
+      eyebrow: 'Play with friends',
+      title: 'Rooms',
+      body: 'Create a public room or keep it private with a 6-digit Room ID and a shared code.',
+      image: '/modes/rooms.svg',
+      badge: 'Custom',
+      meta: [`${settings.roomMinPlayers}–${settings.roomMaxPlayers} players`, `${settings.roomRounds} rounds`],
+      accent: 'cold',
+    },
+    {
+      href: '/daily',
+      icon: CalendarDays,
+      eyebrow: 'Daily gauntlet',
+      title: 'Daily',
+      body: 'One text for everyone. Three attempts, a streak to protect, and a card worth sharing.',
+      image: '/modes/daily.svg',
+      badge: 'Today',
+      meta: [`${settings.dailyAttempts} attempts`, 'Same text for all'],
+      accent: 'warm',
+    },
+  ]
 
   return (
     <AppFrame active="play">
       <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <div className="mx-auto w-full max-w-6xl px-5 py-8 sm:px-8 sm:py-12">
-          <div className="flex flex-col gap-5 border-b border-line pb-7 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-warm">Arena hub</p>
-              <h1 className="mt-2 text-4xl font-black tracking-tight sm:text-5xl">Play</h1>
-              <p className="mt-3 max-w-xl text-sm leading-relaxed text-mute">
-                Pick a mode. Duel is casual, Battle Royale is the elimination arena, and rooms are for
-                playing with friends.
+          <div className="flex flex-col gap-6 border-b border-line pb-7 sm:flex-row sm:items-end sm:justify-between">
+            <div className="max-w-2xl">
+              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-warm">
+                <span className="h-1.5 w-1.5 rounded-full bg-ok shadow-[0_0_10px_var(--color-ok)]" />
+                Arena hub · Season 01
+              </p>
+              <h1 className="mt-2 text-4xl font-black tracking-tight sm:text-6xl">Play</h1>
+              <p className="mt-3 text-sm leading-relaxed text-mute sm:text-base">
+                Choose your arena. Race a stranger in Duel, survive the Battle Royale, or open a room for
+                friends.
               </p>
             </div>
+            <div className="flex flex-wrap gap-2">
+              <Link
+                href="/leaderboard"
+                className={`inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-panel/80 px-3 text-sm font-semibold text-dim transition-colors hover:border-cold/50 hover:text-cold ${focusRing}`}
+              >
+                Ranks
+                <ArrowUpRight className="h-4 w-4" />
+              </Link>
+              <Link
+                href="/admin"
+                className={`inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-panel/80 px-3 text-sm font-semibold text-dim transition-colors hover:border-warm/50 hover:text-warm ${focusRing}`}
+              >
+                <Crown className="h-4 w-4" />
+                Owner
+                <Settings2 className="h-4 w-4" />
+              </Link>
+            </div>
+          </div>
+
+          <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-mute">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-ok">
+              <span className="h-1.5 w-1.5 rounded-full bg-ok" />
+              Arena open
+            </span>
+            <span>
+              Battle Royale · {settings.brDefaultPlayers} players · {settings.brRounds} rounds
+            </span>
+            <span>
+              Rooms · {settings.roomMinPlayers}–{settings.roomMaxPlayers} players
+            </span>
+            <span>Daily resets at midnight</span>
+          </div>
+
+          <section className="mt-8" aria-labelledby="featured-heading">
+            <div className="mb-3 flex items-end justify-between gap-4">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-mute">Featured arena</p>
+                <h2 id="featured-heading" className="mt-1 text-lg font-bold tracking-tight">
+                  Last player standing
+                </h2>
+              </div>
+              <span className="hidden text-xs text-mute sm:block">Slowest drops each round</span>
+            </div>
+
+            <article className="group relative isolate overflow-hidden rounded-2xl border border-line bg-panel shadow-2xl shadow-black/25">
+              <img
+                src="/modes/battle-royale.svg"
+                alt=""
+                aria-hidden="true"
+                loading="eager"
+                className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03] motion-reduce:transform-none motion-reduce:transition-none"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-ink via-ink/80 to-ink/15 sm:bg-gradient-to-r sm:from-ink sm:via-ink/80 sm:to-ink/5" />
+              <div className="relative flex min-h-[430px] flex-col justify-end p-6 sm:min-h-[410px] sm:max-w-[640px] sm:justify-center sm:p-9">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-warm/35 bg-ink/55 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-warm backdrop-blur-sm">
+                    <Trophy className="h-3.5 w-3.5" />
+                    Featured
+                  </span>
+                  <span className="rounded-full border border-line bg-ink/45 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-dim backdrop-blur-sm">
+                    {settings.brDefaultPlayers} players · {settings.brRounds} rounds
+                  </span>
+                </div>
+
+                <h2 className="mt-5 text-4xl font-black tracking-tight sm:text-6xl">Battle Royale</h2>
+                <p className="mt-3 max-w-md text-sm leading-relaxed text-dim sm:text-base">
+                  Everyone types the same text. The slowest players are eliminated each round until one
+                  champion is left.
+                </p>
+
+                <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3">
+                  <Link
+                    href="/arena"
+                    className={`inline-flex h-12 items-center gap-3 rounded-xl bg-warm px-5 text-sm font-black text-warm-ink transition-transform hover:-translate-y-0.5 hover:bg-[#ffc04a] active:translate-y-0 motion-reduce:transform-none ${focusRing}`}
+                  >
+                    Play Battle Royale
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                  <span className="text-xs text-mute">Last one wins · no signup</span>
+                </div>
+              </div>
+            </article>
+          </section>
+
+          <section className="mt-9" aria-labelledby="modes-heading">
+            <div className="mb-3 flex items-end justify-between gap-4">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-mute">All modes</p>
+                <h2 id="modes-heading" className="mt-1 text-lg font-bold tracking-tight">
+                  Pick your pace
+                </h2>
+              </div>
+              <span className="hidden text-xs text-mute sm:block">Same text. Different stakes.</span>
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {modes.map((mode) => (
+                <ModeCard key={mode.href} mode={mode} />
+              ))}
+            </div>
+          </section>
+
+          <div className="mt-6 grid gap-3 sm:grid-cols-2">
             <Link
-              href="/admin"
-              className="inline-flex w-fit items-center gap-2 rounded-lg border border-line bg-panel px-3 py-2 text-sm font-semibold text-dim transition-colors hover:border-warm/50 hover:text-warm"
-            >
-              <Crown className="h-4 w-4" />
-              Owner dashboard
-              <Settings2 className="h-4 w-4" />
-            </Link>
-          </div>
-
-          <div className="mt-6 grid gap-3 sm:grid-cols-3">
-            <Stat label="Battle Royale" value={`${settings.brDefaultPlayers} players`} note={`${settings.brRounds} rounds · elimination`} />
-            <Stat label="Custom rooms" value={`${settings.roomMinPlayers}–${settings.roomMaxPlayers} players`} note="Public / private · Room ID" />
-            <Stat label="Daily" value="One text" note="Same for everyone · 3 attempts" />
-          </div>
-
-          <div className="mt-8 grid gap-4 md:grid-cols-2">
-            <ModeCard
-              href="/duel"
-              icon={Swords}
-              eyebrow="Casual 1v1"
-              title="Duel"
-              body="Same text, first to finish wins. No signup needed for a quick race."
-              meta="30 / 60 / 120s · unranked"
-              tone="warm"
-            />
-            <ModeCard
-              href="/arena"
-              icon={Trophy}
-              eyebrow="Elimination"
-              title="Battle Royale"
-              body={`${settings.brDefaultPlayers} players, ${settings.brRounds} rounds, slowest players drop out.`}
-              meta={`${settings.brRoundSeconds}s rounds · last one wins`}
-              tone="cold"
-            />
-            <ModeCard
-              href="/rooms"
-              icon={Users}
-              eyebrow="Custom"
-              title="Rooms"
-              body="Host a public room or keep it private with a Room ID and code."
-              meta={`${settings.roomMinPlayers}–${settings.roomMaxPlayers} players · ${settings.roomRounds} rounds`}
-              tone="warm"
-            />
-            <ModeCard
-              href="/daily"
-              icon={CalendarDays}
-              eyebrow="Daily habit"
-              title="Daily Gauntlet"
-              body="One text for the whole world, three attempts, and a card worth sharing."
-              meta="Same text · 3 attempts · streak"
-              tone="cold"
-            />
-            <ModeCard
               href="/leaderboard"
-              icon={Zap}
-              eyebrow="Rankings"
-              title="Leaderboard"
-              body="See the global, Arabic, Darija, and Morocco boards."
-              meta="Global · language · country"
-              tone="cold"
-            />
-            <ModeCard
-              href="/daily"
-              icon={Keyboard}
-              eyebrow="Warm-up"
-              title="Free play"
-              body="A quiet place to practise before a race. Full free play is coming next."
-              meta="Practice · no rating"
-              tone="muted"
-              comingSoon
-            />
+              className={`group flex items-center gap-3 rounded-xl border border-line bg-panel/60 p-4 transition-colors hover:border-cold/40 hover:bg-panel ${focusRing}`}
+            >
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-raise text-cold">
+                <Trophy className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold">Leaderboard</p>
+                <p className="mt-0.5 truncate text-xs text-mute">Global · Arabic · Darija · Morocco</p>
+              </div>
+              <ArrowUpRight className="ml-auto h-4 w-4 shrink-0 text-faint transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+            </Link>
+
+            <div className="flex items-center gap-3 rounded-xl border border-line bg-panel/40 p-4">
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-raise text-mute">
+                <Keyboard className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="flex items-center gap-2 text-sm font-semibold text-dim">
+                  Free play
+                  <span className="rounded-full border border-line px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-mute">
+                    Soon
+                  </span>
+                </p>
+                <p className="mt-0.5 truncate text-xs text-mute">A quiet place to practise before a race.</p>
+              </div>
+            </div>
           </div>
 
-          <div className="mt-8 grid gap-3 rounded-xl border border-line bg-panel/60 p-5 sm:grid-cols-2">
+          <div className="mt-6 grid gap-3 rounded-xl border border-line bg-panel/60 p-5 sm:grid-cols-2">
             <div className="flex items-start gap-3">
               <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-raise text-warm">
                 <Lock className="h-4 w-4" />
@@ -140,53 +253,54 @@ export function PlayHub() {
   )
 }
 
-function Stat({ label, value, note }: { label: string; value: string; note: string }) {
-  return (
-    <div className="rounded-xl border border-line bg-panel/70 px-4 py-3">
-      <p className="text-[11px] font-semibold uppercase tracking-wider text-mute">{label}</p>
-      <p className="mt-1 text-xl font-bold tracking-tight">{value}</p>
-      <p className="mt-0.5 text-xs text-mute">{note}</p>
-    </div>
-  )
-}
+function ModeCard({ mode }: { mode: Mode }) {
+  const Icon = mode.icon
+  const accent = mode.accent === 'warm' ? 'text-warm' : 'text-cold'
 
-type ModeCardProps = {
-  href: string
-  icon: typeof Swords
-  eyebrow: string
-  title: string
-  body: string
-  meta: string
-  tone: 'warm' | 'cold' | 'muted'
-  comingSoon?: boolean
-}
-
-function ModeCard({ href, icon: Icon, eyebrow, title, body, meta, tone, comingSoon }: ModeCardProps) {
-  const accent = tone === 'warm' ? 'text-warm' : tone === 'cold' ? 'text-cold' : 'text-mute'
   return (
-    <Link
-      href={href}
-      className={`group relative overflow-hidden rounded-xl border border-line bg-panel/70 p-5 transition-colors duration-200 hover:border-fg/20 ${
-        comingSoon ? 'opacity-70' : ''
-      }`}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className={`grid h-10 w-10 place-items-center rounded-lg bg-raise ${accent}`}>
-          <Icon className="h-5 w-5" />
-        </div>
-        <ArrowUpRight className="h-4 w-4 text-faint transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
-      </div>
-      <p className="mt-5 text-[11px] font-semibold uppercase tracking-[0.16em] text-mute">{eyebrow}</p>
-      <h2 className="mt-1 text-2xl font-bold tracking-tight">{title}</h2>
-      <p className="mt-2 max-w-md text-sm leading-relaxed text-dim">{body}</p>
-      <div className="mt-4 flex items-center gap-2 text-xs text-mute">
-        <span>{meta}</span>
-        {comingSoon && (
-          <span className="rounded-full border border-line px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider">
-            Soon
+    <article className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-panel/75 transition-colors duration-200 hover:border-fg/20 focus-within:border-warm/40">
+      <div className="relative aspect-[16/10] overflow-hidden">
+        <img
+          src={mode.image}
+          alt=""
+          aria-hidden="true"
+          loading="lazy"
+          decoding="async"
+          className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04] motion-reduce:transform-none motion-reduce:transition-none"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-panel via-panel/20 to-transparent" />
+        <div className="absolute inset-x-4 top-4 flex items-center justify-between gap-3">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-ink/55 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-dim backdrop-blur-sm">
+            <Icon className={`h-3.5 w-3.5 ${accent}`} />
+            {mode.badge}
           </span>
-        )}
+          <span className="rounded-full border border-line bg-ink/45 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-mute backdrop-blur-sm">
+            {mode.eyebrow}
+          </span>
+        </div>
       </div>
-    </Link>
+
+      <div className="flex flex-1 flex-col p-5">
+        <h3 className="text-2xl font-bold tracking-tight">{mode.title}</h3>
+        <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-dim">{mode.body}</p>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-mute">
+          {mode.meta.map((item) => (
+            <span key={item} className="rounded-md bg-raise/80 px-2 py-1">
+              {item}
+            </span>
+          ))}
+        </div>
+
+        <Link
+          href={mode.href}
+          aria-label={`Play ${mode.title}`}
+          className={`mt-5 inline-flex h-11 items-center justify-between gap-3 rounded-lg border border-line bg-raise px-4 text-sm font-bold text-fg transition-colors hover:border-warm/50 hover:bg-warm hover:text-warm-ink ${focusRing}`}
+        >
+          Play
+          <ArrowRight className="h-4 w-4" />
+        </Link>
+      </div>
+    </article>
   )
 }

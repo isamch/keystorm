@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" role="img" aria-label="Custom rooms lobby artwork">
+  <defs>
+    <linearGradient id="rooms-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#181006" />
+      <stop offset="0.52" stop-color="#0b0d10" />
+      <stop offset="1" stop-color="#0b1720" />
+    </linearGradient>
+    <radialGradient id="rooms-glow" cx="50%" cy="46%" r="55%">
+      <stop offset="0" stop-color="#ffb020" stop-opacity="0.18" />
+      <stop offset="0.6" stop-color="#ffb020" stop-opacity="0.04" />
+      <stop offset="1" stop-color="#ffb020" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="rooms-cold" cx="84%" cy="80%" r="55%">
+      <stop offset="0" stop-color="#3da9fc" stop-opacity="0.16" />
+      <stop offset="1" stop-color="#3da9fc" stop-opacity="0" />
+    </radialGradient>
+    <pattern id="rooms-grid" width="58" height="58" patternUnits="userSpaceOnUse">
+      <path d="M58 0H0V58" fill="none" stroke="#dfeaff" stroke-opacity="0.045" />
+    </pattern>
+    <filter id="rooms-blur"><feGaussianBlur stdDeviation="22" /></filter>
+  </defs>
+
+  <rect width="1200" height="675" fill="url(#rooms-bg)" />
+  <rect width="1200" height="675" fill="url(#rooms-cold)" />
+  <rect width="1200" height="675" fill="url(#rooms-grid)" />
+  <circle cx="600" cy="330" r="330" fill="url(#rooms-glow)" />
+
+  <text x="600" y="428" text-anchor="middle" fill="#ffb020" fill-opacity="0.045" font-family="ui-monospace, Menlo, monospace" font-size="330" font-weight="800">482913</text>
+
+  <g transform="translate(122 108) skewY(-5)">
+    <g fill="#dfeaff" fill-opacity="0.035" stroke="#dfeaff" stroke-opacity="0.1">
+      <rect x="0" y="0" width="456" height="150" rx="18" />
+      <rect x="500" y="0" width="456" height="150" rx="18" />
+      <rect x="0" y="188" width="456" height="150" rx="18" />
+      <rect x="500" y="376" width="456" height="150" rx="18" />
+      <rect x="0" y="376" width="456" height="150" rx="18" />
+    </g>
+
+    <g transform="translate(500 188)">
+      <rect x="-1" y="-1" width="458" height="152" rx="19" fill="#ffb020" fill-opacity="0.08" stroke="#ffb020" stroke-opacity="0.65" />
+      <rect x="0" y="0" width="456" height="150" rx="18" fill="#1d1508" fill-opacity="0.45" stroke="#ffb020" stroke-opacity="0.18" />
+      <circle cx="44" cy="46" r="18" fill="#ffb020" fill-opacity="0.16" stroke="#ffb020" stroke-opacity="0.55" />
+      <path d="M38 46 L42 50 L51 40" fill="none" stroke="#ffb020" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+      <rect x="78" y="34" width="150" height="9" rx="4.5" fill="#ffb020" fill-opacity="0.5" />
+      <rect x="78" y="53" width="92" height="6" rx="3" fill="#dfeaff" fill-opacity="0.18" />
+      <g fill="#ffb020" fill-opacity="0.55">
+        <circle cx="318" cy="47" r="8" />
+        <circle cx="342" cy="47" r="8" fill-opacity="0.35" />
+        <circle cx="366" cy="47" r="8" fill-opacity="0.2" />
+      </g>
+      <rect x="34" y="104" width="388" height="1" fill="#ffb020" fill-opacity="0.18" />
+      <text x="34" y="129" fill="#ffb020" fill-opacity="0.8" font-family="ui-monospace, Menlo, monospace" font-size="13" letter-spacing="3">PRIVATE ROOM</text>
+      <text x="420" y="129" text-anchor="end" fill="#dfeaff" fill-opacity="0.35" font-family="ui-monospace, Menlo, monospace" font-size="11" letter-spacing="2">KS7X</text>
+    </g>
+
+    <g fill="#dfeaff" fill-opacity="0.22">
+      <circle cx="44" cy="234" r="12" />
+      <circle cx="70" cy="234" r="12" fill-opacity="0.55" />
+      <circle cx="96" cy="234" r="12" fill-opacity="0.3" />
+      <rect x="132" y="226" width="174" height="8" rx="4" />
+      <rect x="300" y="414" width="108" height="8" rx="4" fill-opacity="0.6" />
+      <rect x="34" y="461" width="180" height="8" rx="4" />
+    </g>
+
+    <g fill="none" stroke="#dfeaff" stroke-opacity="0.32">
+      <path d="M404 234 C424 234 436 222 436 202" stroke-dasharray="2 6" />
+      <path d="M544 414 C564 414 576 426 576 446" stroke-dasharray="2 6" />
+    </g>
+
+    <g transform="translate(500 376)">
+      <text x="34" y="88" fill="#3da9fc" fill-opacity="0.75" font-family="ui-monospace, Menlo, monospace" font-size="42" font-weight="700">06</text>
+      <text x="34" y="112" fill="#dfeaff" fill-opacity="0.26" font-family="ui-monospace, Menlo, monospace" font-size="10" letter-spacing="3">ROOM ID</text>
+      <circle cx="397" cy="86" r="24" fill="none" stroke="#3da9fc" stroke-opacity="0.4" />
+      <path d="M390 86 H404 M397 79 V93" stroke="#3da9fc" stroke-opacity="0.7" stroke-width="1.4" />
+    </g>
+
+    <g transform="translate(0 376)">
+      <text x="34" y="88" fill="#dfeaff" fill-opacity="0.16" font-family="ui-monospace, Menlo, monospace" font-size="42" font-weight="700">08</text>
+      <text x="34" y="112" fill="#dfeaff" fill-opacity="0.2" font-family="ui-monospace, Menlo, monospace" font-size="10" letter-spacing="3">MAX PLAYERS</text>
+    </g>
+  </g>
+
+  <g fill="#ffb020" fill-opacity="0.8">
+    <circle cx="600" cy="617" r="3" />
+  </g>
+  <text x="600" y="625" text-anchor="middle" fill="#dfeaff" fill-opacity="0.24" font-family="ui-monospace, Menlo, monospace" font-size="11" letter-spacing="6">PUBLIC OR PRIVATE / 6 DIGITS</text>
+</svg>
