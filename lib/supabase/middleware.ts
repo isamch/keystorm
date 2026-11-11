@@ -1,0 +1,59 @@
+import { createServerClient } from '@supabase/ssr'
+import { type NextRequest, NextResponse } from 'next/server'
+
+import { isSupabaseConfigured, supabaseConfig } from './config'
+
+export async function updateSupabaseSession(request: NextRequest) {
+  if (!isSupabaseConfigured()) return NextResponse.next()
+
+  let response = NextResponse.next({ request })
+  const { url, anonKey } = supabaseConfig()
+
+  const supabase = createServerClient(url, anonKey, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll()
+      },
+      setAll(cookiesToSet) {
+        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
+        response = NextResponse.next({ request })
+        cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options))
+      },
+    },
+  })
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
+  const path = request.nextUrl.pathname
+  const isAdmin = path === '/admin' || path.startsWith('/admin/')
+  const isAuth = path === '/login' || path === '/register'
+
+  if (isAdmin) {
+    if (!user) {
+      const redirect = request.nextUrl.clone()
+      redirect.pathname = '/login'
+      redirect.searchParams.set('next', `${path}${request.nextUrl.search}`)
+      return NextResponse.redirect(redirect)
+    }
+
+    const { data: profile } = await supabase.from('profiles').select('role').eq('id', user.id).maybeSingle()
+    if (!profile || (profile.role !== 'owner' && profile.role !== 'admin')) {
+      const redirect = request.nextUrl.clone()
+      redirect.pathname = '/play'
+      redirect.search = '?denied=admin'
+      return NextResponse.redirect(redirect)
+    }
+  }
+
+  if (isAuth && user) {
+    const nextParam = request.nextUrl.searchParams.get('next')
+    const redirect = request.nextUrl.clone()
+    redirect.pathname = nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//') ? nextParam : '/play'
+    redirect.search = ''
+    return NextResponse.redirect(redirect)
+  }
+
+  return response
+}

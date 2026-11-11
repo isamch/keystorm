@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation'
 import { ArrowUpRight, Award, Check, Copy, Flame, Share2, Swords, Target, Trophy } from 'lucide-react'
 
 import { AppFrame } from '@/components/AppFrame'
+import { CurrencyBadge } from '@/components/economy/currency'
+import { WALLET } from '@/lib/mock-data'
 import type { ProfileData } from '@/lib/types'
 
 type Props = {
@@ -130,6 +132,8 @@ export function Profile({ data }: Props) {
               <Badge icon={<Target className="h-3.5 w-3.5 text-cold" />}>CPM · {me.bestWpm * 5}</Badge>
               <Badge icon={<Swords className="h-3.5 w-3.5 text-cold" />}>{me.season.wins} wins this season</Badge>
               <Badge icon={<Award className="h-3.5 w-3.5 text-ok" />}>Replay verified</Badge>
+              <CurrencyBadge kind="diamonds" value={WALLET.diamonds} />
+              <CurrencyBadge kind="sparks" value={WALLET.sparks} />
             </div>
           </header>
 

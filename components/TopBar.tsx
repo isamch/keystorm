@@ -3,10 +3,13 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { ArrowRight, Menu, X } from 'lucide-react'
+import { ArrowRight, Menu, ShieldCheck, X } from 'lucide-react'
 
-import { ME } from '@/lib/mock-data'
+import { CurrencyBadge } from '@/components/economy/currency'
+import { ME, WALLET } from '@/lib/mock-data'
 import { clearSession, useGuestName, useSession } from '@/lib/session'
+import { isSupabaseConfigured } from '@/lib/supabase/config'
+import { getSupabaseBrowserClient } from '@/lib/supabase/client'
 import type { NavKey } from '@/lib/types'
 
 const NAV = [
@@ -27,6 +30,7 @@ export function TopBar({ quiet = false, guest = false }: Props) {
   const { name: guestName } = useGuestName()
   const [open, setOpen] = useState(false)
   const signedIn = Boolean(session) && !guest
+  const isAdmin = signedIn && (session?.role === 'owner' || session?.role === 'admin')
   const isAuthPage = pathname === '/login' || pathname === '/register'
 
   useEffect(() => {
@@ -76,8 +80,24 @@ export function TopBar({ quiet = false, guest = false }: Props) {
             <>
               {signedIn ? (
                 <>
-                  <span className="hidden font-mono text-xs text-mute lg:inline">
-                    {ME.division} · <span className="text-fg">{ME.rating}</span>
+                  {isAdmin && (
+                    <Link
+                      href="/admin"
+                      className="hidden h-8 items-center gap-1.5 rounded-lg border border-warm/30 bg-warm/[0.06] px-2.5 text-xs font-semibold text-warm transition-colors hover:bg-warm/10 sm:inline-flex"
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      Admin
+                    </Link>
+                  )}
+                  <div className="hidden items-center gap-1.5 lg:flex" aria-label="Your wallet">
+                    <CurrencyBadge kind="diamonds" value={WALLET.diamonds} />
+                    <CurrencyBadge kind="sparks" value={WALLET.sparks} />
+                  </div>
+                  <span
+                    className="hidden items-center gap-1 font-mono text-xs text-mute xl:inline-flex"
+                    title={`${ME.division} · ${ME.rating} rating`}
+                  >
+                    <span className="text-fg">{ME.rating}</span> RP
                   </span>
                   <Link
                     href={`/profile/${session?.handle ?? 'isam'}`}
@@ -137,10 +157,26 @@ export function TopBar({ quiet = false, guest = false }: Props) {
               )
             })}
 
+            {signedIn && (
+              <div className="mt-2 flex gap-2 border-t border-line px-3 pt-3" aria-label="Your wallet">
+                <CurrencyBadge kind="diamonds" value={WALLET.diamonds} />
+                <CurrencyBadge kind="sparks" value={WALLET.sparks} />
+              </div>
+            )}
+
             {!isAuthPage && (
               <div className="mt-2 grid grid-cols-2 gap-2 border-t border-line pt-3">
                 {signedIn ? (
                   <>
+                    {isAdmin && (
+                      <Link
+                        href="/admin"
+                        className="col-span-2 inline-flex items-center justify-center gap-2 rounded-lg border border-warm/30 bg-warm/[0.06] px-3 py-2.5 text-center text-sm font-semibold text-warm"
+                      >
+                        <ShieldCheck className="h-4 w-4" />
+                        Admin console
+                      </Link>
+                    )}
                     <Link
                       href={`/profile/${session?.handle ?? 'isam'}`}
                       className="rounded-lg border border-line px-3 py-2.5 text-center text-sm font-semibold text-fg"
@@ -149,7 +185,10 @@ export function TopBar({ quiet = false, guest = false }: Props) {
                     </Link>
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={async () => {
+                        if (isSupabaseConfigured()) {
+                          await getSupabaseBrowserClient().auth.signOut()
+                        }
                         clearSession()
                         setOpen(false)
                       }}

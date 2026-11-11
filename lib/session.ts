@@ -1,12 +1,19 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import type { AuthChangeEvent, Session, User } from '@supabase/supabase-js'
+
+import { isSupabaseConfigured } from '@/lib/supabase/config'
+import { getSupabaseBrowserClient } from '@/lib/supabase/client'
+
+export type SessionRole = 'owner' | 'admin' | 'player'
 
 export type SessionUser = {
   name: string
   handle: string
   email: string
   provider: 'google' | 'email'
+  role: SessionRole
   createdAt: number
 }
 
@@ -19,7 +26,9 @@ export function loadSession(): SessionUser | null {
   if (typeof window === 'undefined') return null
   try {
     const raw = window.localStorage.getItem(SESSION_KEY)
-    return raw ? (JSON.parse(raw) as SessionUser) : null
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as SessionUser
+    return { ...parsed, role: parsed.role ?? 'player' }
   } catch {
     return null
   }
@@ -46,6 +55,50 @@ export function useSession() {
   const [ready, setReady] = useState(false)
 
   useEffect(() => {
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseBrowserClient()
+      let active = true
+
+      const apply = async (user: User | null) => {
+        if (!active) return
+        if (!user) {
+          setSession(null)
+          setReady(true)
+          return
+        }
+        const mapped = sessionFromUser(user)
+        if (!mapped) {
+          setReady(true)
+          return
+        }
+        const { data } = await supabase.from('profiles').select('role').eq('id', user.id).maybeSingle()
+        if (!active) return
+        setSession({
+          ...mapped,
+          role: (data?.role as SessionRole | undefined) ?? 'player',
+        })
+        setReady(true)
+      }
+
+      supabase.auth
+        .getSession()
+        .then(({ data }: { data: { session: Session | null } }) => apply(data.session?.user ?? null))
+        .catch(() => {
+          if (active) setReady(true)
+        })
+
+      const {
+        data: { subscription },
+      } = supabase.auth.onAuthStateChange((_event: AuthChangeEvent, next: Session | null) => {
+        void apply(next?.user ?? null)
+      })
+
+      return () => {
+        active = false
+        subscription.unsubscribe()
+      }
+    }
+
     const sync = () => {
       setSession(loadSession())
       setReady(true)
@@ -60,6 +113,21 @@ export function useSession() {
   }, [])
 
   return { session, ready }
+}
+
+function sessionFromUser(user: User | null): SessionUser | null {
+  if (!user) return null
+  const metadata = user.user_metadata ?? {}
+  const email = user.email ?? ''
+  const name = String(metadata.name ?? metadata.full_name ?? email.split('@')[0] ?? 'Player')
+  return {
+    name,
+    handle: String(metadata.handle ?? handleFromEmail(email)),
+    email,
+    provider: user.app_metadata?.provider === 'google' ? 'google' : 'email',
+    role: 'player',
+    createdAt: user.created_at ? new Date(user.created_at).getTime() : Date.now(),
+  }
 }
 
 export function loadGuestName(): string {

@@ -9,6 +9,7 @@ import {
   Ban,
   Bell,
   BookOpen,
+  CalendarDays,
   Check,
   CheckCircle2,
   ChevronRight,
@@ -21,6 +22,7 @@ import {
   Flag,
   Keyboard,
   LayoutDashboard,
+  Mail,
   Menu,
   RotateCcw,
   Save,
@@ -29,11 +31,13 @@ import {
   SlidersHorizontal,
   Swords,
   UserPlus,
+  UserRound,
   Users,
   X,
 } from 'lucide-react'
 
 import { CosmicBackdrop } from '@/components/CosmicBackdrop'
+import { DiamondIcon, SparkIcon } from '@/components/economy/currency'
 import { Wordmark } from '@/components/TopBar'
 import {
   type AdminUser,
@@ -49,6 +53,7 @@ import {
 } from '@/lib/admin-users'
 import { ADMIN_NAV, SETTINGS_SECTIONS, adminTabFromPath, settingsSectionFromPath, type AdminTab, type SettingsSection } from '@/lib/admin-nav'
 import { BLOG_POSTS } from '@/lib/blog'
+import { type SessionUser, useSession } from '@/lib/session'
 import {
   CATEGORY_LABELS,
   DEFAULT_SETTINGS,
@@ -73,6 +78,7 @@ const TAB_ICONS: Record<AdminTab, typeof LayoutDashboard> = {
   rooms: DoorOpen,
   content: BookOpen,
   audit: FileText,
+  profile: UserRound,
 }
 
 const SETTINGS_ICONS: Record<SettingsSection, typeof LayoutDashboard> = {
@@ -87,9 +93,20 @@ const SETTINGS_ICONS: Record<SettingsSection, typeof LayoutDashboard> = {
 
 const WEEK = [38, 54, 47, 72, 66, 83, 78]
 
+const DEMO_OWNER: SessionUser = {
+  name: 'Isam B.',
+  handle: 'isam',
+  email: 'isam@keystorm.gg',
+  provider: 'google',
+  role: 'owner',
+  createdAt: Date.now(),
+}
+
 export function AdminDashboard() {
   const pathname = usePathname()
   const router = useRouter()
+  const { session } = useSession()
+  const profile = session ?? DEMO_OWNER
   const { settings, update, reset } = useGameSettings()
   const tab = adminTabFromPath(pathname)
   const settingsSection = settingsSectionFromPath(pathname)
@@ -275,7 +292,7 @@ export function AdminDashboard() {
               <Crown className="h-4 w-4 text-warm" />
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-warm">Owner console</p>
-                <p className="font-mono text-[10px] text-mute">mock access · local data</p>
+                <p className="font-mono text-[10px] text-mute">{session ? 'live account · Supabase' : 'mock access · local data'}</p>
               </div>
             </div>
           </div>
@@ -312,15 +329,16 @@ export function AdminDashboard() {
 
           <div className="border-t border-line p-4">
             <div className="rounded-xl border border-line bg-panel/60 p-3">
-              <div className="flex items-center gap-2">
-                <div className="grid h-8 w-8 place-items-center rounded-full bg-warm text-xs font-bold text-warm-ink">
-                  IS
+              <Link href="/admin/profile" className="flex items-center gap-2 rounded-lg p-1 transition-colors hover:bg-raise">
+                <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-warm text-xs font-bold text-warm-ink">
+                  {initials(profile.name)}
                 </div>
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold">Isam B.</p>
-                  <p className="text-[10px] text-mute">Owner · full access</p>
+                  <p className="truncate text-sm font-semibold">{profile.name}</p>
+                  <p className="truncate text-[10px] text-mute">{roleLabel(profile.role)} · {profile.handle}</p>
                 </div>
-              </div>
+                <ChevronRight className="ml-auto h-3.5 w-3.5 shrink-0 text-faint" />
+              </Link>
               <Link
                 href="/play"
                 className="mt-3 flex items-center justify-between rounded-lg border border-line px-3 py-2 text-xs font-semibold text-mute transition-colors hover:text-fg"
@@ -400,9 +418,9 @@ export function AdminDashboard() {
                       <span className="h-1.5 w-1.5 rounded-full bg-current" />
                       {settings.maintenanceMode ? 'Maintenance mode' : 'All systems live'}
                     </span>
-                    <span>Owner role</span>
+                    <span>{roleLabel(profile.role)}</span>
                     <span className="h-1 w-1 rounded-full bg-faint" />
-                    <span>Mock data</span>
+                    <span>{session ? 'Live session' : 'Mock data'}</span>
                   </div>
                 </div>
                 {(tab === 'settings' || tab === 'content') && (
@@ -466,6 +484,7 @@ export function AdminDashboard() {
               {tab === 'rooms' && <RoomsPane rooms={rooms} closeRoom={closeRoom} settings={settings} />}
               {tab === 'content' && <ContentPane form={form} setForm={setForm} />}
               {tab === 'audit' && <AuditPane activity={activity} />}
+              {tab === 'profile' && <ProfilePane profile={profile} />}
             </div>
           </main>
         </div>
@@ -686,8 +705,8 @@ function SettingsPane({
 
         {section === 'economy' && (
           <Section title="Economy & maintenance" note="Soft rewards and platform pause">
-            <NumberField label="Sparks per race" value={form.sparksPerRace} min={0} max={100} onChange={(v) => setForm({ ...form, sparksPerRace: v })} />
-            <NumberField label="Daily diamonds" value={form.dailyDiamonds} min={0} max={20} onChange={(v) => setForm({ ...form, dailyDiamonds: v })} />
+            <NumberField label="Sparks per race" value={form.sparksPerRace} min={0} max={100} onChange={(v) => setForm({ ...form, sparksPerRace: v })} icon={<SparkIcon className="h-3.5 w-3.5 text-warm" />} />
+            <NumberField label="Daily diamonds" value={form.dailyDiamonds} min={0} max={20} onChange={(v) => setForm({ ...form, dailyDiamonds: v })} icon={<DiamondIcon className="h-3.5 w-3.5 text-cold" />} />
             <Toggle label="Maintenance mode" checked={form.maintenanceMode} onChange={(v) => setForm({ ...form, maintenanceMode: v })} />
             <label className="block">
               <span className="text-xs font-semibold uppercase tracking-wider text-mute">Maintenance message</span>
@@ -999,6 +1018,115 @@ function ContentPane({ form, setForm }: { form: GameSettings; setForm: (settings
   )
 }
 
+function ProfilePane({ profile }: { profile: SessionUser }) {
+  const joined = new Date(profile.createdAt).toLocaleDateString('en', {
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  })
+  const role = roleLabel(profile.role)
+
+  return (
+    <div className="mt-6 grid gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(320px,0.75fr)]">
+      <section className="overflow-hidden rounded-xl border border-line bg-panel/70">
+        <div className="border-b border-line bg-linear-to-br from-warm/[0.08] to-transparent p-5 sm:p-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+            <div className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-warm text-xl font-black text-warm-ink">
+              {initials(profile.name)}
+            </div>
+            <div className="min-w-0">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-warm/30 bg-warm/[0.07] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-warm">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                {profile.role}
+              </span>
+              <h2 className="mt-2 truncate text-2xl font-black tracking-tight">{profile.name}</h2>
+              <p className="mt-1 truncate text-sm text-mute">@{profile.handle} · {profile.email}</p>
+            </div>
+          </div>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <Link
+              href={`/profile/${encodeURIComponent(profile.handle)}`}
+              className="inline-flex h-9 items-center gap-2 rounded-lg border border-line px-3 text-xs font-semibold text-dim transition-colors hover:text-fg"
+            >
+              View public profile <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+            <Link
+              href="/play"
+              className="inline-flex h-9 items-center gap-2 rounded-lg bg-warm px-3 text-xs font-bold text-warm-ink"
+            >
+              Back to game <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </div>
+        <div className="grid gap-3 p-5 sm:grid-cols-3 sm:p-6">
+          <ProfileFact icon={ShieldCheck} label="Role" value={role} />
+          <ProfileFact icon={CalendarDays} label="Joined" value={joined} />
+          <ProfileFact icon={Mail} label="Sign-in" value={profile.provider === 'google' ? 'Google' : 'Email'} />
+        </div>
+      </section>
+
+      <div className="space-y-4">
+        <Panel title="Account details" note="Read-only">
+          <div className="divide-y divide-line text-sm">
+            <ProfileRow label="Display name" value={profile.name} />
+            <ProfileRow label="Handle" value={`@${profile.handle}`} />
+            <ProfileRow label="Email" value={profile.email} />
+            <ProfileRow label="Provider" value={profile.provider === 'google' ? 'Google OAuth' : 'Email password'} />
+          </div>
+        </Panel>
+
+        <Panel title="Console access" note="Owner permissions">
+          <ul className="space-y-2 text-xs leading-relaxed text-mute">
+            {['Manage users and roles', 'Edit every game default and flag', 'Review rooms and content', 'Read the full audit log'].map((item) => (
+              <li key={item} className="flex items-center gap-2">
+                <Check className="h-3.5 w-3.5 text-ok" /> {item}
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      </div>
+    </div>
+  )
+}
+
+function ProfileFact({ icon: Icon, label, value }: { icon: typeof ShieldCheck; label: string; value: string }) {
+  return (
+    <div className="rounded-lg border border-line bg-ink/30 p-3">
+      <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-mute">
+        <Icon className="h-3.5 w-3.5 text-warm" />
+        {label}
+      </span>
+      <p className="mt-2 truncate text-sm font-semibold text-fg">{value}</p>
+    </div>
+  )
+}
+
+function ProfileRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-start justify-between gap-4 py-2.5 first:pt-0 last:pb-0">
+      <span className="text-xs text-mute">{label}</span>
+      <span className="min-w-0 truncate text-right text-xs font-medium text-dim">{value}</span>
+    </div>
+  )
+}
+
+function roleLabel(role: SessionUser['role']) {
+  if (role === 'owner') return 'Owner · full access'
+  if (role === 'admin') return 'Admin · console access'
+  return 'Player'
+}
+
+function initials(name: string) {
+  return (
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase())
+      .join('') || 'KS'
+  )
+}
+
 function AuditPane({ activity }: { activity: (AdminLog | UserEvent)[] }) {
   return (
     <div className="mt-6 overflow-hidden rounded-xl border border-line bg-panel/70">
@@ -1119,10 +1247,13 @@ function Section({ title, note, children, className = '' }: { title: string; not
   )
 }
 
-function NumberField({ label, value, min, max, hint, onChange }: { label: string; value: number; min: number; max: number; hint?: string; onChange: (value: number) => void }) {
+function NumberField({ label, value, min, max, hint, icon, onChange }: { label: string; value: number; min: number; max: number; hint?: string; icon?: React.ReactNode; onChange: (value: number) => void }) {
   return (
     <label className="block">
-      <span className="text-xs font-semibold uppercase tracking-wider text-mute">{label}</span>
+      <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-mute">
+        {icon}
+        {label}
+      </span>
       <input
         type="number"
         value={value}

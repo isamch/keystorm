@@ -18,6 +18,8 @@ import {
 import { CosmicBackdrop } from '@/components/CosmicBackdrop'
 import { TopBar } from '@/components/TopBar'
 import { handleFromEmail, saveSession } from '@/lib/session'
+import { isSupabaseConfigured } from '@/lib/supabase/config'
+import { getSupabaseBrowserClient } from '@/lib/supabase/client'
 
 type AuthMode = 'login' | 'register'
 
@@ -34,6 +36,7 @@ export function AuthScreen({ mode, next }: { mode: AuthMode; next?: string }) {
   const [busy, setBusy] = useState(false)
 
   const isRegister = activeMode === 'register'
+  const configured = isSupabaseConfigured()
   const redirectTo = next && next.startsWith('/') && !next.startsWith('//') ? next : '/play'
 
   const finish = (userName: string, userEmail: string, provider: 'google' | 'email') => {
@@ -42,13 +45,29 @@ export function AuthScreen({ mode, next }: { mode: AuthMode; next?: string }) {
       handle: handleFromEmail(userEmail),
       email: userEmail,
       provider,
+      role: 'player',
       createdAt: Date.now(),
     })
     router.push(redirectTo)
   }
 
-  const google = () => {
-    finish('Player One', 'player@gmail.com', 'google')
+  const google = async () => {
+    setError(null)
+    if (!configured) {
+      finish('Player One', 'player@gmail.com', 'google')
+      return
+    }
+    setBusy(true)
+    const supabase = getSupabaseBrowserClient()
+    const callback = `${window.location.origin}/auth/callback?next=${encodeURIComponent(redirectTo)}`
+    const { error: authError } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: callback },
+    })
+    if (authError) {
+      setError(authError.message)
+      setBusy(false)
+    }
   }
 
   const switchMode = (next: AuthMode) => {
@@ -61,7 +80,7 @@ export function AuthScreen({ mode, next }: { mode: AuthMode; next?: string }) {
     window.history.replaceState(null, '', `${next === 'register' ? '/register' : '/login'}${suffix}`)
   }
 
-  const submit = (event: React.FormEvent<HTMLFormElement>) => {
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setError(null)
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -76,6 +95,47 @@ export function AuthScreen({ mode, next }: { mode: AuthMode; next?: string }) {
       setError('Add a display name.')
       return
     }
+
+    if (configured) {
+      setBusy(true)
+      const supabase = getSupabaseBrowserClient()
+
+      if (isRegister) {
+        const callback = `${window.location.origin}/auth/callback?next=${encodeURIComponent(redirectTo)}`
+        const { data, error: authError } = await supabase.auth.signUp({
+          email,
+          password,
+          options: {
+            data: { name: name.trim(), handle: handleFromEmail(email) },
+            emailRedirectTo: callback,
+          },
+        })
+        if (authError) {
+          setError(authError.message)
+          setBusy(false)
+          return
+        }
+        if (data.session) {
+          router.push(redirectTo)
+          router.refresh()
+          return
+        }
+        setBusy(false)
+        setStep('verify')
+        return
+      }
+
+      const { error: authError } = await supabase.auth.signInWithPassword({ email, password })
+      if (authError) {
+        setError(authError.message)
+        setBusy(false)
+        return
+      }
+      router.push(redirectTo)
+      router.refresh()
+      return
+    }
+
     if (isRegister) {
       setStep('verify')
       return
@@ -167,7 +227,31 @@ export function AuthScreen({ mode, next }: { mode: AuthMode; next?: string }) {
               </button>
             </div>
 
-            {step === 'verify' ? (
+            {step === 'verify' && configured ? (
+              <div className="mt-6">
+                <div className="grid h-11 w-11 place-items-center rounded-xl bg-warm/10 text-warm">
+                  <ShieldCheck className="h-5 w-5" />
+                </div>
+                <h2 className="mt-4 text-2xl font-black tracking-tight">Check your inbox</h2>
+                <p className="mt-2 text-sm leading-relaxed text-mute">
+                  We sent a verification link to <span className="text-fg">{email}</span>. Open it to verify your
+                  email, then come back and log in.
+                </p>
+                <Link
+                  href={`/login?next=${encodeURIComponent(redirectTo)}`}
+                  className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-warm text-sm font-bold text-warm-ink"
+                >
+                  Back to log in <ArrowRight className="h-4 w-4" />
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setStep('form')}
+                  className="mt-3 w-full text-center text-xs font-semibold text-mute transition-colors hover:text-fg"
+                >
+                  Use a different email
+                </button>
+              </div>
+            ) : step === 'verify' ? (
               <form onSubmit={verify} className="mt-6">
                 <div className="grid h-11 w-11 place-items-center rounded-xl bg-warm/10 text-warm">
                   <ShieldCheck className="h-5 w-5" />
@@ -314,7 +398,9 @@ export function AuthScreen({ mode, next }: { mode: AuthMode; next?: string }) {
             )}
 
             <p className="mt-5 border-t border-line pt-4 text-center text-[10px] leading-relaxed text-faint">
-              Prototype auth · local session only. No email is sent.
+              {configured
+                ? 'Secured by Supabase · email verification may be required.'
+                : 'Prototype auth · local session only. No email is sent.'}
             </p>
           </section>
         </main>
