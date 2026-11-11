@@ -654,7 +654,7 @@ function SettingsPane({
 
         {section === 'practice' && (
           <Section title="Free play" note="The unranked practice loop">
-            <NumberField label="Default seconds" value={form.practiceDefaultSeconds} min={15} max={300} onChange={(v) => setForm({ ...form, practiceDefaultSeconds: v })} hint="Used by /practice." />
+            <NumberField label="Default seconds" value={form.practiceDefaultSeconds} min={15} max={300} onChange={(v) => setForm({ ...form, practiceDefaultSeconds: v })} hint="Used by /play/free-play." />
             <NumberField label="Default words" value={form.practiceDefaultWords} min={10} max={200} onChange={(v) => setForm({ ...form, practiceDefaultWords: v })} />
             <Toggle label="Allow custom text" checked={form.practiceCustomText} onChange={(v) => setForm({ ...form, practiceCustomText: v })} />
             <Toggle label="Enable code mode" checked={form.practiceCodeMode} onChange={(v) => setForm({ ...form, practiceCodeMode: v })} />

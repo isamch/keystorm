@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { ArrowDown, ArrowRight, ArrowUp, Crown, ShieldCheck } from 'lucide-react'
 
 import { AppFrame } from '@/components/AppFrame'
+import { useSession } from '@/lib/session'
 import type { LeaderRow, LeaderboardData } from '@/lib/types'
 
 type Props = {
@@ -23,6 +24,9 @@ const SCOPES = [
 type Scope = (typeof SCOPES)[number]['id']
 
 export function Leaderboard({ data, initialScope = 'global', mode = '60s' }: Props) {
+  const { session } = useSession()
+  const signedIn = Boolean(session)
+  const myHandle = session?.handle ?? data.me.handle
   const start = SCOPES.some((s) => s.id === initialScope) ? (initialScope as Scope) : 'global'
   const [active, setActive] = useState<Scope>(start)
   const { me, league } = data
@@ -41,11 +45,11 @@ export function Leaderboard({ data, initialScope = 'global', mode = '60s' }: Pro
     .slice()
     .sort((a, b) => b.rating - a.rating)
 
-  const showMe = active === 'global' || (active === 'morocco' && me.country === 'MA')
+  const showMe = signedIn && (active === 'global' || (active === 'morocco' && me.country === 'MA'))
   const myRank = active === 'global' ? me.globalRank : me.countryRank
   const top = rows.slice(0, 3)
   const qualifyHref =
-    active === 'arabic' ? '/daily?lang=ar' : active === 'arabizi' ? '/daily?lang=arabizi' : '/daily'
+    active === 'arabic' ? '/play/daily?lang=ar' : active === 'arabizi' ? '/play/daily?lang=arabizi' : '/play/daily'
 
   return (
     <AppFrame active="leaderboard">
@@ -159,11 +163,11 @@ export function Leaderboard({ data, initialScope = 'global', mode = '60s' }: Pro
                         </td>
                         <td className="py-3.5">
                           <Link
-                            href="/profile/isam"
+                            href={`/profile/${encodeURIComponent(myHandle)}`}
                             className="flex items-center gap-3 outline-none focus-visible:underline"
                           >
                             <span className="w-6 font-mono text-xs text-mute">{me.country}</span>
-                            <span className="font-semibold text-warm">{me.handle} · you</span>
+                            <span className="font-semibold text-warm">{myHandle} · you</span>
                             <span className="text-xs text-mute">{me.division}</span>
                           </Link>
                         </td>
@@ -181,20 +185,45 @@ export function Leaderboard({ data, initialScope = 'global', mode = '60s' }: Pro
             </div>
 
             {!showMe && (
-              <div className="mt-6 flex flex-col gap-4 rounded-xl border border-line bg-panel/60 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-sm font-semibold">Not on this board yet</p>
-                  <p className="mt-1 text-sm text-mute">
-                    Race 10 {scope.label} runs this season to qualify. Your global rank is #{me.globalRank.toLocaleString('en-US')}.
-                  </p>
+              signedIn ? (
+                <div className="mt-6 flex flex-col gap-4 rounded-xl border border-line bg-panel/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-sm font-semibold">Not on this board yet</p>
+                    <p className="mt-1 text-sm text-mute">
+                      Race 10 {scope.label} runs this season to qualify. Your global rank is #{me.globalRank.toLocaleString('en-US')}.
+                    </p>
+                  </div>
+                  <Link
+                    href={qualifyHref}
+                    className="flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-warm px-4 py-2.5 text-sm font-bold text-warm-ink transition-transform duration-100 ease-out active:scale-[0.98]"
+                  >
+                    Qualify <ArrowRight className="h-4 w-4" />
+                  </Link>
                 </div>
-                <Link
-                  href={qualifyHref}
-                  className="flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-warm px-4 py-2.5 text-sm font-bold text-warm-ink transition-transform duration-100 ease-out active:scale-[0.98]"
-                >
-                  Qualify <ArrowRight className="h-4 w-4" />
-                </Link>
-              </div>
+              ) : (
+                <div className="mt-6 flex flex-col gap-4 rounded-xl border border-line bg-panel/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-sm font-semibold">Want your name on this board?</p>
+                    <p className="mt-1 text-sm text-mute">
+                      Leaderboard viewing is open to guests. Log in or create a free account to compete and claim your rank.
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 gap-2">
+                    <Link
+                      href={`/login?next=${encodeURIComponent('/leaderboard')}`}
+                      className="flex items-center justify-center rounded-lg border border-line px-4 py-2.5 text-sm font-semibold text-fg hover:bg-raise"
+                    >
+                      Log in
+                    </Link>
+                    <Link
+                      href={`/register?next=${encodeURIComponent('/leaderboard')}`}
+                      className="flex items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-warm px-4 py-2.5 text-sm font-bold text-warm-ink"
+                    >
+                      Create account <ArrowRight className="h-4 w-4" />
+                    </Link>
+                  </div>
+                </div>
+              )
             )}
 
             <p className="mt-4 flex items-center gap-2 text-xs text-mute">
@@ -204,9 +233,9 @@ export function Leaderboard({ data, initialScope = 'global', mode = '60s' }: Pro
           </section>
 
           <aside className="min-w-0">
-            <h2 className="text-lg font-bold">Your weekly league</h2>
+            <h2 className="text-lg font-bold">{signedIn ? 'Your weekly league' : 'Weekly league'}</h2>
             <p className="mt-1 text-sm text-mute">
-              {me.division.split(' ')[0]} · 30 players · resets Sunday 23:59
+              {signedIn ? `${me.division.split(' ')[0]} · ` : ''}30 players · resets Sunday 23:59
             </p>
             <ol className="mt-5 text-sm">
               {league.map((l, i) => {

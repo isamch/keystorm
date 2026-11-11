@@ -1,31 +1,45 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowRight, Clock, Ghost, ShieldCheck, User, X } from 'lucide-react'
+import { ArrowRight, Clock, Ghost, Lock, ShieldCheck, User, X } from 'lucide-react'
 
 import { AppFrame } from '@/components/AppFrame'
 import { Keyboard } from '@/components/Keyboard'
 import { TypingText } from '@/components/TypingText'
 import { useLastRun } from '@/app/providers'
 import { useTyping, type RunStats } from '@/hooks/use-typing'
+import { useGuestName, useSession } from '@/lib/session'
 import type { DuelSetup, Opponent } from '@/lib/types'
 
 type Props = {
   setup: DuelSetup
   duration?: number
   initialMode?: 'human' | 'bot'
+  humanIntent?: boolean
   challenging?: string
 }
 
 type Phase = 'lobby' | 'searching' | 'countdown' | 'racing' | 'done'
 type Mode = 'human' | 'bot'
+type BotLevel = 'beginner' | 'easy' | 'medium' | 'hard' | 'expert'
 
 const DURATIONS = [30, 60, 120] as const
 
-export function RankedDuel({ setup, duration = 60, initialMode = 'human', challenging }: Props) {
+const BOT_LEVELS: { id: BotLevel; label: string; note: string; wpm: number }[] = [
+  { id: 'beginner', label: 'Beginner', note: 'A calm 20 WPM ghost to build rhythm.', wpm: 20 },
+  { id: 'easy', label: 'Easy', note: 'A steady 40 WPM ghost for clean runs.', wpm: 40 },
+  { id: 'medium', label: 'Medium', note: 'A balanced 60 WPM ghost.', wpm: 60 },
+  { id: 'hard', label: 'Hard', note: 'An 80 WPM ghost that punishes hesitation.', wpm: 80 },
+  { id: 'expert', label: 'Expert', note: 'A 103 WPM ghost for a real test.', wpm: 103 },
+]
+
+export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanIntent = false, challenging }: Props) {
   const router = useRouter()
+  const { session, ready: sessionReady } = useSession()
+  const { name: guestName, setName: setGuestName, ready: guestReady } = useGuestName()
   const { setLast } = useLastRun()
   const [phase, setPhase] = useState<Phase>('lobby')
   const [mode, setMode] = useState<Mode>(initialMode)
@@ -34,9 +48,29 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', challe
   const [count, setCount] = useState(3)
   const [oppIndex, setOppIndex] = useState(0)
   const [outcome, setOutcome] = useState<'win' | 'loss' | null>(null)
+  const [botLevel, setBotLevel] = useState<BotLevel>('medium')
   const raceStart = useRef<number | null>(null)
 
-  const opp = mode === 'bot' ? setup.bot : setup.opponent
+  const selectedBot = BOT_LEVELS.find((level) => level.id === botLevel) ?? BOT_LEVELS[2]
+  const botOpponent: Opponent = {
+    ...setup.bot,
+    wpm: selectedBot.wpm,
+    division: `${selectedBot.label} bot`,
+  }
+  const opp = mode === 'bot' ? botOpponent : setup.opponent
+  const identityReady = sessionReady && guestReady
+  const signedIn = Boolean(session)
+  const isGuest = identityReady && !signedIn
+  const myHandle = session?.handle ?? (guestName.trim() || 'Guest')
+  const humanLocked = isGuest
+  const requiresAccount = humanLocked && mode === 'human'
+  const canStart = identityReady && !requiresAccount && (signedIn || guestName.trim().length >= 2)
+  const nextPath = challenging ? `/play/duel?opponent=${encodeURIComponent(challenging)}` : '/play/duel?opponent=human'
+
+  useEffect(() => {
+    if (!identityReady || signedIn || humanIntent) return
+    if (mode === 'human') setMode('bot')
+  }, [identityReady, signedIn, humanIntent, mode])
 
   const end = (s: RunStats, forced?: 'win' | 'loss') => {
     if (outcome) return
@@ -46,7 +80,7 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', challe
     setPhase('done')
     window.setTimeout(() => {
       setLast({ mode: 'duel', stats: s, outcome: result, opponent: opp, duration: limit })
-      router.push('/result')
+      router.push('/play/result')
     }, 1400)
   }
 
@@ -147,6 +181,7 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', challe
   }, [phase])
 
   const startQueue = () => {
+    if (!canStart) return
     engine.reset()
     raceStart.current = null
     setWaited(0)
@@ -176,8 +211,18 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', challe
             limit={limit}
             onLimit={setLimit}
             onStart={startQueue}
-            onLeave={() => router.push('/daily')}
             challenging={challenging}
+            signedIn={signedIn}
+            identityReady={identityReady}
+            guestName={guestName}
+            onGuestName={setGuestName}
+            humanLocked={humanLocked}
+            canStart={canStart}
+            nextPath={nextPath}
+            myHandle={myHandle}
+            botLevel={botLevel}
+            onBotLevel={setBotLevel}
+            botWpm={botOpponent.wpm}
           />
         )}
 
@@ -188,22 +233,24 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', challe
             duration={limit}
             rating={setup.me.rating}
             onCancel={cancelSearch}
+            botLabel={selectedBot.label}
+            botWpm={botOpponent.wpm}
           />
         )}
 
-        {phase === 'countdown' && <Countdown count={count} opp={opp} me={setup.me} />}
+        {phase === 'countdown' && <Countdown count={count} opp={opp} me={setup.me} myHandle={myHandle} signedIn={signedIn} />}
 
         {(phase === 'racing' || phase === 'done') && (
           <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-5 py-8 sm:px-8 sm:py-10">
             <div className="flex flex-col gap-3">
               <Track
-                label={`${setup.me.handle} · you`}
+                label={`${myHandle} · you`}
                 tone="warm"
                 progress={engine.progress}
                 wpm={engine.live.wpm}
               />
               <Track
-                label={`${opp.handle}${opp.isBot ? ' · not rated' : ''}`}
+                label={`${opp.handle}${opp.isBot ? ` · ${opp.division}` : ''}`}
                 tone="cold"
                 progress={engine.chars.length ? oppIndex / engine.chars.length : 0}
                 wpm={phase === 'racing' && oppIndex > 0 ? opp.wpm : 0}
@@ -269,8 +316,18 @@ function Lobby({
   limit,
   onLimit,
   onStart,
-  onLeave,
   challenging,
+  signedIn,
+  identityReady,
+  guestName,
+  onGuestName,
+  humanLocked,
+  canStart,
+  nextPath,
+  myHandle,
+  botLevel,
+  onBotLevel,
+  botWpm,
 }: {
   me: DuelSetup['me']
   mode: Mode
@@ -278,21 +335,62 @@ function Lobby({
   limit: number
   onLimit: (d: number) => void
   onStart: () => void
-  onLeave: () => void
   challenging?: string
+  signedIn: boolean
+  identityReady: boolean
+  guestName: string
+  onGuestName: (value: string) => void
+  humanLocked: boolean
+  canStart: boolean
+  nextPath: string
+  myHandle: string
+  botLevel: BotLevel
+  onBotLevel: (level: BotLevel) => void
+  botWpm: number
 }) {
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center px-5 py-12 sm:px-8">
       <p className="text-sm font-medium text-mute">Ranked arena · English text</p>
       <h1 className="mt-2 text-4xl font-black tracking-tight sm:text-5xl">Choose your duel</h1>
       <p className="mt-3 max-w-lg text-base leading-relaxed text-dim">
-        One text, one clock, no excuses. You&apos;re <span className="font-semibold text-fg">@{me.handle}</span> at{' '}
-        <span className="tabular font-mono text-fg">{me.rating}</span> · {me.division}.
+        {signedIn ? (
+          <>
+            One text, one clock, no excuses. You&apos;re <span className="font-semibold text-fg">@{myHandle}</span> at{' '}
+            <span className="tabular font-mono text-fg">{me.rating}</span> · {me.division}.
+          </>
+        ) : (
+          <>
+            One text, one clock, no excuses.{' '}
+            {myHandle === 'Guest' ? (
+              <>You&apos;re playing as a guest · unranked.</>
+            ) : (
+              <>
+                You&apos;re playing as <span className="font-semibold text-fg">{myHandle}</span> · guest · unrated.
+              </>
+            )}
+          </>
+        )}
       </p>
       {challenging && (
         <p className="mt-2 text-sm font-semibold text-cold">
           Challenge: @{challenging}
         </p>
+      )}
+
+      {identityReady && !signedIn && (
+        <div className="mt-6 rounded-xl border border-line bg-panel/70 p-4">
+          <label className="block">
+            <span className="text-xs font-semibold uppercase tracking-wider text-mute">Guest display name</span>
+            <input
+              value={guestName}
+              onChange={(event) => onGuestName(event.target.value)}
+              maxLength={20}
+              placeholder="Choose the name on the track"
+              className="mt-2 h-10 w-full rounded-lg border border-line bg-ink px-3 text-sm text-fg outline-none placeholder:text-faint focus:border-warm/60"
+            />
+          </label>
+          <p className="mt-2 text-xs text-mute">Stored only on this device. An account keeps your real rank instead.</p>
+        </div>
       )}
 
       <div className="mt-8 grid gap-3 sm:grid-cols-2">
@@ -303,6 +401,7 @@ function Lobby({
           title="Human"
           line="Ranked · rating on the line"
           note="Closest rating. Window widens every 5s."
+          locked={humanLocked}
         />
         <ModeCard
           selected={mode === 'bot'}
@@ -310,9 +409,58 @@ function Lobby({
           icon={<Ghost className="h-4 w-4" />}
           title="Pacing ghost"
           line="Practice · unrated"
-          note="A ghost at 94% of your speed. No rating change."
+          note="Pick from five ghost speeds. No rating change."
         />
       </div>
+
+      {mode === 'bot' && (
+        <div className="mt-3 rounded-xl border border-line bg-panel/70 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-mute">Bot level</p>
+              <p className="mt-1 text-sm font-semibold text-dim">{BOT_LEVELS.find((level) => level.id === botLevel)?.note}</p>
+            </div>
+            <span className="rounded-full border border-cold/30 bg-cold/[0.06] px-2.5 py-1 font-mono text-[10px] font-semibold text-cold">
+              {botWpm} WPM ghost
+            </span>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5" role="group" aria-label="Bot difficulty">
+            {BOT_LEVELS.map((level) => (
+              <button
+                key={level.id}
+                type="button"
+                onClick={() => onBotLevel(level.id)}
+                aria-pressed={botLevel === level.id}
+                className={`rounded-lg border px-2 py-2 text-center text-xs font-bold transition-colors ${
+                  botLevel === level.id
+                    ? 'border-cold/60 bg-cold/10 text-cold'
+                    : 'border-line bg-ink/30 text-mute hover:text-fg'
+                }`}
+              >
+                <span className="block">{level.label}</span>
+                <span className="mt-0.5 block font-mono text-[10px] font-medium opacity-70">{level.wpm} WPM</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {humanLocked && (
+        <div className="mt-3 flex flex-col gap-3 rounded-xl border border-warm/25 bg-warm/[0.06] p-4 sm:flex-row sm:items-center">
+          <Lock className="h-4 w-4 shrink-0 text-warm" />
+          <p className="flex-1 text-xs leading-relaxed text-dim">
+            Human duels and random human matches need an account. Guests can still race the pacing ghost.
+          </p>
+          <div className="flex shrink-0 gap-2">
+            <Link href={`/login?next=${encodeURIComponent(nextPath)}`} className="rounded-lg border border-line px-3 py-2 text-xs font-semibold text-fg hover:bg-raise">
+              Log in
+            </Link>
+            <Link href={`/register?next=${encodeURIComponent(nextPath)}`} className="rounded-lg bg-warm px-3 py-2 text-xs font-bold text-warm-ink">
+              Create account
+            </Link>
+          </div>
+        </div>
+      )}
 
       <div className="mt-8 flex flex-wrap items-end justify-between gap-4 border-t border-line pt-6">
         <div>
@@ -342,17 +490,16 @@ function Lobby({
       <div className="mt-8 flex flex-wrap items-center gap-3">
         <button
           onClick={onStart}
-          className="flex items-center gap-2 whitespace-nowrap rounded-lg bg-warm px-5 py-3 text-sm font-bold text-warm-ink transition-transform duration-100 ease-out active:scale-[0.98]"
+          disabled={!canStart}
+          className="flex items-center gap-2 whitespace-nowrap rounded-lg bg-warm px-5 py-3 text-sm font-bold text-warm-ink transition-transform duration-100 ease-out active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
         >
-          Find opponent <ArrowRight className="h-4 w-4" />
+          {mode === 'bot' ? 'Start ghost race' : 'Find opponent'} <ArrowRight className="h-4 w-4" />
         </button>
-        <button
-          onClick={onLeave}
-          className="whitespace-nowrap rounded-lg border border-line px-4 py-3 text-sm font-semibold text-dim transition-colors duration-150 ease-out hover:bg-raise hover:text-fg"
-        >
-          Daily Gauntlet
-        </button>
-        <span className="text-xs text-mute sm:ml-auto">Esc forfeits once the race starts</span>
+        <span className="text-xs text-mute sm:ml-auto">
+          {!signedIn && guestName.trim().length < 2
+            ? 'Add a guest name to start.'
+            : requiresAccountMessage(mode, humanLocked) ?? 'Esc forfeits once the race starts'}
+        </span>
       </div>
     </div>
   )
@@ -365,6 +512,7 @@ function ModeCard({
   title,
   line,
   note,
+  locked = false,
 }: {
   selected: boolean
   onClick: () => void
@@ -372,21 +520,31 @@ function ModeCard({
   title: string
   line: string
   note: string
+  locked?: boolean
 }) {
   return (
     <button
       onClick={onClick}
+      disabled={locked}
       aria-pressed={selected}
       className={`rounded-xl border p-4 text-left transition-colors duration-150 ease-out ${
-        selected ? 'border-warm bg-warm/[0.07]' : 'border-line hover:bg-raise'
+        locked
+          ? 'cursor-not-allowed border-line opacity-55'
+          : selected
+            ? 'border-warm bg-warm/[0.07]'
+            : 'border-line hover:bg-raise'
       }`}
     >
       <span className="flex items-center justify-between">
-        <span className={`flex items-center gap-2 text-sm font-bold ${selected ? 'text-warm' : 'text-fg'}`}>
+        <span className={`flex items-center gap-2 text-sm font-bold ${selected && !locked ? 'text-warm' : 'text-fg'}`}>
           {icon}
           {title}
         </span>
-        <span className={`h-2 w-2 rounded-full ${selected ? 'bg-warm' : 'border border-line'}`} />
+        {locked ? (
+          <Lock className="h-3.5 w-3.5 text-mute" />
+        ) : (
+          <span className={`h-2 w-2 rounded-full ${selected ? 'bg-warm' : 'border border-line'}`} />
+        )}
       </span>
       <span className="mt-2 block text-sm text-dim">{line}</span>
       <span className="mt-1 block text-xs text-mute">{note}</span>
@@ -400,12 +558,16 @@ function Searching({
   duration,
   rating,
   onCancel,
+  botLabel,
+  botWpm,
 }: {
   waited: number
   mode: Mode
   duration: number
   rating: number
   onCancel: () => void
+  botLabel: string
+  botWpm: number
 }) {
   const range = Math.min(400, 100 + Math.floor(waited / 1.25) * 100)
   return (
@@ -413,7 +575,9 @@ function Searching({
       <p className="text-sm font-medium text-mute">
         {mode === 'bot' ? 'Practice' : 'Ranked'} · {duration}s · English
       </p>
-      <h1 className="mt-2 text-4xl font-black tracking-tight sm:text-5xl">Finding your opponent</h1>
+      <h1 className="mt-2 text-4xl font-black tracking-tight sm:text-5xl">
+        {mode === 'bot' ? 'Warming up your ghost' : 'Finding your opponent'}
+      </h1>
       <div className="mt-10 flex items-baseline gap-3">
         <span className="tabular font-mono text-6xl font-bold text-warm">{waited.toFixed(1)}</span>
         <span className="text-mute">seconds in queue</span>
@@ -423,7 +587,7 @@ function Searching({
         <div className="flex justify-between text-sm">
           <span className="text-dim">{mode === 'bot' ? 'Ghost pace' : 'Rating window'}</span>
           <span className="tabular font-mono">
-            {mode === 'bot' ? '94% of your speed' : `${rating - range} – ${rating + range}`}
+            {mode === 'bot' ? `${botWpm} WPM` : `${rating - range} – ${rating + range}`}
           </span>
         </div>
         <div className="relative mt-3 h-1.5 rounded-full bg-line">
@@ -436,7 +600,7 @@ function Searching({
         </div>
         <p className="mt-4 text-sm text-mute">
           {mode === 'bot'
-            ? 'Matching you with a pacing ghost at 94% of your speed. Not rated.'
+            ? `Matching you with a ${botLabel.toLowerCase()} pacing ghost at ${botWpm} WPM. Not rated.`
             : 'Widens every 5 seconds. If no one is found, you race a labelled pacing ghost — never an empty lobby.'}
         </p>
       </div>
@@ -451,18 +615,33 @@ function Searching({
   )
 }
 
+function requiresAccountMessage(mode: Mode, humanLocked: boolean) {
+  if (!humanLocked) return null
+  return mode === 'human' ? 'Account required for human duels.' : null
+}
+
 function Countdown({
   count,
   opp,
   me,
+  myHandle,
+  signedIn,
 }: {
   count: number
   opp: Opponent
   me: DuelSetup['me']
+  myHandle: string
+  signedIn: boolean
 }) {
   return (
     <div className="mx-auto grid w-full max-w-5xl flex-1 grid-cols-1 items-center gap-10 px-5 py-12 sm:px-8 md:grid-cols-[1fr_auto_1fr]">
-      <Player handle={me.handle} country={me.country} division={me.division} rating={me.rating} tone="warm" />
+      <Player
+        handle={myHandle}
+        country={signedIn ? me.country : 'Guest'}
+        division={signedIn ? me.division : 'Unrated'}
+        rating={signedIn ? me.rating : null}
+        tone="warm"
+      />
       <div className="grid h-32 w-32 place-items-center justify-self-center">
         <AnimatePresence mode="popLayout">
           <motion.span

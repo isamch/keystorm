@@ -4,8 +4,9 @@ import { notFound } from 'next/navigation'
 import { ArrowLeft, ArrowRight, Clock3, UserRound } from 'lucide-react'
 
 import { CosmicBackdrop } from '@/components/CosmicBackdrop'
+import { TopBar } from '@/components/TopBar'
 import { ArticleBody } from '@/components/blog/article-body'
-import { BlogFooter, BlogHeader } from '@/components/blog/blog-chrome'
+import { BlogFooter } from '@/components/blog/blog-chrome'
 import { BLOG_POSTS, getPost, getRelatedPosts, headingId } from '@/lib/blog'
 import { SITE_NAME, SITE_URL } from '@/lib/site'
 
@@ -87,7 +88,7 @@ export default async function BlogPostPage({ params }: { params: Promise<Params>
     <div className="relative min-h-screen text-fg">
       <CosmicBackdrop active="play" />
       <div className="relative z-10">
-        <BlogHeader />
+        <TopBar active="play" />
         <main className="mx-auto w-full max-w-6xl px-5 pb-20 pt-10 sm:px-8 sm:pt-14">
           <Link href="/blog" className="inline-flex items-center gap-1.5 text-sm text-mute transition-colors hover:text-fg">
             <ArrowLeft className="h-4 w-4" />
@@ -134,7 +135,7 @@ export default async function BlogPostPage({ params }: { params: Promise<Params>
               <div className="rounded-xl border border-line bg-panel/65 p-4">
                 <p className="text-sm font-bold">Try it in 60 seconds</p>
                 <p className="mt-1 text-xs leading-relaxed text-mute">No rating. No signup. Just your hands and the text.</p>
-                <Link href="/practice" className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-warm px-3 text-xs font-bold text-warm-ink">
+                <Link href="/play/free-play" className="mt-3 inline-flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-warm px-3 text-xs font-bold text-warm-ink">
                   Start free play <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </div>

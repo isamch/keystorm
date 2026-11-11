@@ -3,23 +3,34 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 
+type DetectedLayout = 'qwerty' | 'azerty' | 'qwertz'
+type KeyboardLayout = DetectedLayout | 'arabic'
+
 type Props = {
   /** The next character the player should type; its key (and Shift, if needed) lights up. */
   next?: string
-  /** Show Arabic 101 legends instead of Latin. */
-  layout?: 'qwerty' | 'arabic'
+  /** Use a specific layout, or detect the player's physical keyboard automatically. */
+  layout?: 'auto' | KeyboardLayout
   dimmed?: boolean
+}
+
+type LayoutDetection = {
+  layout: DetectedLayout
+  map: Map<string, string> | null
 }
 
 /**
  * On-screen keyboard: lights the next key, colours each key by the finger that owns it,
  * and dips every physical key you press — amber when it was right, red when it wasn't.
+ * The Latin legends follow the physical keyboard reported by the browser (QWERTY/AZERTY/QWERTZ).
  */
-export function Keyboard({ next, layout = 'qwerty', dimmed = false }: Props) {
+export function Keyboard({ next, layout = 'auto', dimmed = false }: Props) {
   const [pressed, setPressed] = useState<Record<string, 'ok' | 'err'>>({})
   const nextRef = useRef(next)
   nextRef.current = next
   const reduce = useReducedMotion()
+  const detected = useDetectedLayout()
+  const effective: KeyboardLayout = layout === 'auto' ? detected.layout : layout
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -44,7 +55,7 @@ export function Keyboard({ next, layout = 'qwerty', dimmed = false }: Props) {
     }
   }, [])
 
-  const target = next !== undefined ? keyFor(next, layout) : null
+  const target = next !== undefined ? keyFor(next, effective, detected.map) : null
   const shiftCode = target?.shift ? (LEFT_HAND.has(target.code) ? 'ShiftRight' : 'ShiftLeft') : null
 
   return (
@@ -60,7 +71,7 @@ export function Keyboard({ next, layout = 'qwerty', dimmed = false }: Props) {
             {row.map((k) => {
               const isNext = target?.code === k.code || shiftCode === k.code
               const state = pressed[k.code]
-              const label = layout === 'arabic' && AR[k.code] ? AR[k.code] : k.label
+              const label = legendFor(k, effective, detected.map)
               const finger = FINGER[k.code]
               return (
                 <motion.div
@@ -76,7 +87,7 @@ export function Keyboard({ next, layout = 'qwerty', dimmed = false }: Props) {
                         : isNext
                           ? 'border-warm bg-warm font-bold text-warm-ink'
                           : 'border-line bg-raise text-mute'
-                  } ${layout === 'arabic' && AR[k.code] ? 'font-arabic text-xs sm:text-base' : 'font-mono'}`}
+                  } ${effective === 'arabic' && AR[k.code] ? 'font-arabic text-xs sm:text-base' : 'font-mono'}`}
                 >
                   {finger && (
                     <span
@@ -102,9 +113,69 @@ export function Keyboard({ next, layout = 'qwerty', dimmed = false }: Props) {
             {f.label}
           </span>
         ))}
+        <span className="whitespace-nowrap rounded-full border border-line/80 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-faint">
+          Layout · {effective}
+        </span>
       </div>
     </div>
   )
+}
+
+function useDetectedLayout(): LayoutDetection {
+  const [state, setState] = useState<LayoutDetection>({ layout: 'qwerty', map: null })
+
+  useEffect(() => {
+    let cancelled = false
+    const fallback = () => {
+      const language = (navigator.language || '').toLowerCase()
+      if (/^(fr|az|be)/.test(language)) return 'azerty' as const
+      if (/^de/.test(language)) return 'qwertz' as const
+      return 'qwerty' as const
+    }
+
+    const keyboard = (navigator as Navigator & {
+      keyboard?: { getLayoutMap?: () => Promise<Map<string, string>> }
+    }).keyboard
+
+    if (!keyboard?.getLayoutMap) {
+      setState({ layout: fallback(), map: null })
+      return
+    }
+
+    keyboard
+      .getLayoutMap()
+      .then((map) => {
+        if (cancelled) return
+        const key = (code: string) => (map.get(code) ?? '').toLowerCase()
+        let layout: DetectedLayout = 'qwerty'
+        if (key('KeyQ') === 'a' && key('KeyW') === 'z' && key('KeyA') === 'q' && key('KeyZ') === 'w') {
+          layout = 'azerty'
+        } else if (key('KeyY') === 'z' && key('KeyZ') === 'y') {
+          layout = 'qwertz'
+        }
+        setState({ layout, map })
+      })
+      .catch(() => {
+        if (!cancelled) setState({ layout: fallback(), map: null })
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  return state
+}
+
+function legendFor(key: Key, layout: KeyboardLayout, map: Map<string, string> | null) {
+  if (layout === 'arabic') return AR[key.code] ?? key.label
+  const actual = map?.get(key.code)
+  if (actual && actual.trim()) {
+    return /^[a-z]$/i.test(actual) ? actual.toUpperCase() : actual
+  }
+  if (layout === 'azerty' && AZERTY_LEGEND[key.code]) return AZERTY_LEGEND[key.code]
+  if (layout === 'qwertz' && QWERTZ_LEGEND[key.code]) return QWERTZ_LEGEND[key.code]
+  return key.label
 }
 
 type Key = { code: string; label: string; w?: number }
@@ -196,7 +267,23 @@ const LATIN_PUNCT: Record<string, [string, boolean]> = {
   ':': ['Semicolon', true], '"': ['Quote', true], '(': ['Digit9', true], ')': ['Digit0', true],
 }
 
-function keyFor(ch: string, layout: 'qwerty' | 'arabic'): { code: string; shift: boolean } | null {
+const AZERTY_PUNCT: Record<string, [string, boolean]> = {
+  ',': ['KeyM', false], ';': ['Comma', false], ':': ['Period', true], '!': ['Slash', true], '?': ['Comma', true],
+}
+
+const LETTER_CODE: Record<DetectedLayout, Record<string, string>> = {
+  qwerty: {},
+  azerty: { a: 'KeyQ', z: 'KeyW', q: 'KeyA', w: 'KeyZ', m: 'Semicolon' },
+  qwertz: { y: 'KeyZ', z: 'KeyY' },
+}
+
+const AZERTY_LEGEND: Record<string, string> = {
+  KeyQ: 'A', KeyW: 'Z', KeyA: 'Q', KeyZ: 'W', KeyM: ',', Semicolon: 'M',
+  Digit1: '&', Digit2: 'É', Digit3: '"', Digit4: "'", Digit5: '(', Digit6: '-', Digit7: 'È', Digit8: '_', Digit9: 'Ç', Digit0: 'À',
+}
+const QWERTZ_LEGEND: Record<string, string> = { KeyY: 'Z', KeyZ: 'Y' }
+
+function keyFor(ch: string, layout: KeyboardLayout, map: Map<string, string> | null): { code: string; shift: boolean } | null {
   if (ch === ' ') return { code: 'Space', shift: false }
   if (layout === 'arabic') {
     if (AR_SHIFT[ch]) return { code: AR_SHIFT[ch], shift: true }
@@ -204,9 +291,23 @@ function keyFor(ch: string, layout: 'qwerty' | 'arabic'): { code: string; shift:
     if (code) return { code, shift: false }
     if (ch === '.') return { code: 'Period', shift: true }
   }
-  if (/^[a-z]$/.test(ch)) return { code: `Key${ch.toUpperCase()}`, shift: false }
-  if (/^[A-Z]$/.test(ch)) return { code: `Key${ch}`, shift: true }
+
+  if (layout !== 'arabic' && map) {
+    const lower = ch.toLowerCase()
+    for (const [code, value] of map) {
+      if (value === ch || value.toLowerCase() === lower) {
+        return { code, shift: /^[A-Z]$/.test(ch) }
+      }
+    }
+  }
+
+  if (/^[a-z]$/i.test(ch)) {
+    const lower = ch.toLowerCase()
+    const code = layout === 'arabic' ? `Key${lower.toUpperCase()}` : LETTER_CODE[layout][lower] ?? `Key${lower.toUpperCase()}`
+    return { code, shift: /^[A-Z]$/.test(ch) }
+  }
   if (/^[0-9]$/.test(ch)) return { code: `Digit${ch}`, shift: false }
-  const p = LATIN_PUNCT[ch]
-  return p ? { code: p[0], shift: p[1] } : null
+
+  const punct = layout === 'azerty' ? AZERTY_PUNCT[ch] ?? LATIN_PUNCT[ch] : LATIN_PUNCT[ch]
+  return punct ? { code: punct[0], shift: punct[1] } : null
 }

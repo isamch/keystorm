@@ -111,21 +111,21 @@ export function ResultCoach({ guest = false }: Props) {
               {isDuel ? (
                 <PrimaryButton
                   onClick={() =>
-                    router.push(`/duel?duration=${duration}${opponent.isBot ? '&opponent=bot' : ''}`)
+                    router.push(`/play/duel?duration=${duration}${opponent.isBot ? '&opponent=bot' : ''}`)
                   }
                   icon={<RotateCcw className="h-4 w-4" />}
                 >
                   Rematch {opponent.handle}
                 </PrimaryButton>
               ) : (
-                <PrimaryButton onClick={() => router.push('/duel')} icon={<Swords className="h-4 w-4" />}>
+                <PrimaryButton onClick={() => router.push('/play/duel')} icon={<Swords className="h-4 w-4" />}>
                   Duel now
                 </PrimaryButton>
               )}
               <SecondaryButton icon={<Target className="h-4 w-4" />} onClick={() => setDrillOpen(true)}>
                 Drill 90s
               </SecondaryButton>
-              <SecondaryButton icon={<CalendarDays className="h-4 w-4" />} onClick={() => router.push('/daily')}>
+              <SecondaryButton icon={<CalendarDays className="h-4 w-4" />} onClick={() => router.push('/play/daily')}>
                 {isDuel ? 'Daily Gauntlet' : 'Retry · 2 left'}
               </SecondaryButton>
             </div>

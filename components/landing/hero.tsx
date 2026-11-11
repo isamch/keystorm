@@ -29,7 +29,7 @@ export function Hero() {
         <div className="min-w-0">
           <motion.div {...rise(0)}>
             <Link
-              href="/daily"
+              href="/play/daily"
               className="group inline-flex items-center gap-2 rounded-full border border-line bg-panel/70 py-1 pr-3 pl-1.5 text-xs font-medium text-dim backdrop-blur transition-colors hover:border-warm/40 hover:text-fg"
             >
               <span className="flex items-center gap-1.5 rounded-full bg-warm/15 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-warm">
@@ -61,14 +61,14 @@ export function Hero() {
 
           <motion.div {...rise(0.22)} className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
             <Link
-              href="/daily"
+              href="/play/daily"
               className="group inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-warm px-6 py-3.5 text-sm font-bold text-warm-ink transition-transform duration-100 active:scale-[0.98]"
             >
               Play the Daily Gauntlet
               <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
             </Link>
             <Link
-              href="/duel"
+              href="/play/duel"
               className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-line px-6 py-3.5 text-sm font-semibold text-fg transition-colors duration-150 hover:bg-raise"
             >
               <Swords className="h-4 w-4" />

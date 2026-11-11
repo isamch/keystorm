@@ -181,7 +181,7 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
           <div className="mt-8">
             <Keyboard
               next={result || outOfAttempts ? undefined : engine.chars[engine.index]}
-              layout={lang === 'ar' ? 'arabic' : 'qwerty'}
+              layout={lang === 'ar' ? 'arabic' : 'auto'}
               dimmed={!!result || outOfAttempts}
             />
           </div>
@@ -198,7 +198,7 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
                 number={data.meta.number}
                 country={data.me.country}
                 streak={data.me.streak}
-                onViewResult={() => router.push('/result')}
+                onViewResult={() => router.push('/play/result')}
                 onRetry={restart}
               />
             ) : outOfAttempts ? (
@@ -227,13 +227,13 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
           {!racing && (
             <div className="mt-auto flex flex-col gap-3 border-t border-line pt-6 text-sm sm:flex-row sm:items-center sm:gap-8">
               <button
-                onClick={() => router.push('/duel')}
+                onClick={() => router.push('/play/duel')}
                 className="flex items-center gap-2 whitespace-nowrap font-semibold text-fg transition-colors duration-150 ease-out hover:text-warm"
               >
                 <Swords className="h-4 w-4" /> Duel now · 60s ranked
               </button>
               <button
-                onClick={() => router.push('/duel?opponent=bot')}
+                onClick={() => router.push('/play/duel?opponent=bot')}
                 className="flex items-center gap-2 whitespace-nowrap text-dim transition-colors duration-150 ease-out hover:text-fg"
               >
                 <Ghost className="h-4 w-4" /> Ghost race your best ({data.me.bestWpm} WPM)

@@ -3,7 +3,8 @@ import Link from 'next/link'
 import { ArrowRight, ArrowUpRight, BookOpen, Clock3 } from 'lucide-react'
 
 import { CosmicBackdrop } from '@/components/CosmicBackdrop'
-import { BlogFooter, BlogHeader } from '@/components/blog/blog-chrome'
+import { TopBar } from '@/components/TopBar'
+import { BlogFooter } from '@/components/blog/blog-chrome'
 import { BLOG_CATEGORIES, BLOG_POSTS } from '@/lib/blog'
 import { SITE_NAME, SITE_URL } from '@/lib/site'
 
@@ -51,7 +52,7 @@ export default function BlogIndexPage() {
     <div className="relative min-h-screen text-fg">
       <CosmicBackdrop active="play" />
       <div className="relative z-10">
-        <BlogHeader />
+        <TopBar active="play" />
         <main className="mx-auto w-full max-w-6xl px-5 pb-20 pt-12 sm:px-8 sm:pt-16">
           <div className="max-w-3xl">
             <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-warm">
@@ -148,7 +149,7 @@ export default function BlogIndexPage() {
               <p className="mt-2 text-xl font-bold">One run tells you more than ten articles.</p>
             </div>
             <Link
-              href="/practice"
+              href="/play/free-play"
               className="inline-flex h-11 shrink-0 items-center gap-2 rounded-lg bg-warm px-5 text-sm font-bold text-warm-ink"
             >
               Start free play <ArrowRight className="h-4 w-4" />

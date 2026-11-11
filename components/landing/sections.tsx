@@ -194,7 +194,7 @@ export function Pillars() {
                 </p>
               </div>
               <Link
-                href="/duel"
+                href="/play/duel"
                 className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-warm transition-colors hover:text-fg"
               >
                 Try the arena <ArrowRight className="h-4 w-4" />
@@ -242,14 +242,14 @@ export function DailySection() {
 
           <div className="mt-9 flex flex-wrap gap-3">
             <Link
-              href="/daily"
+              href="/play/daily"
               className="group inline-flex items-center gap-2 rounded-lg bg-warm px-5 py-3 text-sm font-bold text-warm-ink transition-transform active:scale-[0.98]"
             >
               Play today’s Gauntlet
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
             </Link>
             <Link
-              href="/result"
+              href="/play/result"
               className="inline-flex items-center gap-2 rounded-lg border border-line px-5 py-3 text-sm font-semibold text-fg transition-colors hover:bg-raise"
             >
               See a result card
@@ -598,13 +598,13 @@ export function ArenaSection() {
             </div>
             <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <Link
-                href="/duel"
+                href="/play/duel"
                 className="inline-flex items-center gap-2 rounded-lg bg-warm px-5 py-3 text-sm font-bold text-warm-ink transition-transform active:scale-[0.98]"
               >
                 Warm up with a duel <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
-                href="/daily"
+                href="/play/daily"
                 className="inline-flex items-center gap-2 rounded-lg border border-line px-5 py-3 text-sm font-semibold text-fg transition-colors hover:bg-raise"
               >
                 Play today’s Gauntlet
@@ -635,19 +635,30 @@ export function FinalCta() {
         </p>
         <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <Link
-            href="/daily"
+            href="/play/daily"
             className="group inline-flex items-center gap-2 rounded-xl bg-warm px-7 py-4 text-sm font-bold text-warm-ink transition-transform active:scale-[0.98]"
           >
             Play free — Daily Gauntlet
             <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
           </Link>
           <Link
-            href="/duel"
+            href="/play/duel"
             className="inline-flex items-center gap-2 rounded-xl border border-line px-7 py-4 text-sm font-semibold text-fg transition-colors hover:bg-raise"
           >
-            <Swords className="h-4 w-4" /> Enter a ranked duel
+            <Swords className="h-4 w-4" /> Enter a duel
           </Link>
         </div>
+        <p className="mt-4 text-xs text-mute">
+          Want the storm to remember you?{' '}
+          <Link href="/register" className="font-semibold text-warm transition-colors hover:text-fg">
+            Create a free account
+          </Link>{' '}
+          or{' '}
+          <Link href="/login" className="font-semibold text-warm transition-colors hover:text-fg">
+            log in
+          </Link>
+          .
+        </p>
         <motion.div
           aria-hidden
           animate={reduce ? { opacity: 0.3 } : { opacity: [0.25, 0.6, 0.25] }}
@@ -681,9 +692,9 @@ export function LandingFooter() {
         <FooterColumn
           title="Play"
           links={[
-            { label: 'Daily Gauntlet', href: '/daily' },
-            { label: 'Ranked duel', href: '/duel' },
-            { label: 'Result & coach', href: '/result' },
+            { label: 'Daily Gauntlet', href: '/play/daily' },
+            { label: 'Ranked duel', href: '/play/duel' },
+            { label: 'Result & coach', href: '/play/result' },
             { label: 'Leaderboard', href: '/leaderboard' },
           ]}
         />

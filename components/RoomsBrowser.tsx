@@ -1,11 +1,12 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, Crown, Globe2, KeyRound, Lock, Plus, Users } from 'lucide-react'
+import { ArrowRight, Globe2, KeyRound, Lock, Plus, Users } from 'lucide-react'
 
+import { AccountGate } from '@/components/auth/account-gate'
 import { AppFrame } from '@/components/AppFrame'
+import { useSession } from '@/lib/session'
 import {
   CATEGORY_LABELS,
   type Room,
@@ -18,6 +19,7 @@ import {
 
 export function RoomsBrowser() {
   const router = useRouter()
+  const { session, ready } = useSession()
   const { settings } = useGameSettings()
   const [rooms, setRooms] = useState<Room[]>([])
   const [visibility, setVisibility] = useState<'public' | 'private'>('public')
@@ -31,6 +33,28 @@ export function RoomsBrowser() {
     setVisibility(settings.roomDefaultVisibility)
   }, [settings.roomDefaultVisibility])
 
+  if (!ready) {
+    return (
+      <AppFrame active="rooms">
+        <main className="grid flex-1 place-items-center text-sm text-mute">Checking account…</main>
+      </AppFrame>
+    )
+  }
+
+  if (!session) {
+    return (
+      <AppFrame active="rooms">
+        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <AccountGate
+            title="Rooms need an account"
+            description="Custom lobbies let real people race together. Create a free account or log in to host a room, join a friend, or share a private code."
+            next="/play/rooms"
+          />
+        </main>
+      </AppFrame>
+    )
+  }
+
   const refresh = () => setRooms(loadRooms())
 
   const onCreate = () => {
@@ -39,7 +63,7 @@ export function RoomsBrowser() {
       setError(result.error)
       return
     }
-    router.push(`/room/${result.room.roomCode}`)
+    router.push(`/play/rooms/${result.room.roomCode}`)
   }
 
   const onJoin = (code: string, secret?: string) => {
@@ -48,7 +72,7 @@ export function RoomsBrowser() {
       setError(result.error)
       return
     }
-    router.push(`/room/${result.room.roomCode}`)
+    router.push(`/play/rooms/${result.room.roomCode}`)
   }
 
   const publicRooms = rooms.filter((room) => room.visibility === 'public')
@@ -66,10 +90,6 @@ export function RoomsBrowser() {
                 {settings.roomMinPlayers}. Every room has a 6-digit Room ID.
               </p>
             </div>
-            <Link href="/admin" className="inline-flex w-fit items-center gap-2 text-sm text-mute hover:text-warm">
-              <Crown className="h-4 w-4" />
-              Owner settings
-            </Link>
           </div>
 
           {error && (

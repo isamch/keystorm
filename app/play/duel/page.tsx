@@ -16,14 +16,19 @@ export default async function DuelPage({ searchParams }: Props) {
   const { opponent, duration } = await searchParams
   const parsed = Number(duration)
   const timeLimit = [30, 60, 120].includes(parsed) ? parsed : 60
-  const handle = opponent && opponent !== 'bot' ? decodeURIComponent(opponent) : null
+  const requested = opponent?.trim()
+  const normalized = requested?.toLowerCase()
+  const isBot = normalized === 'bot'
+  const isHumanMode = normalized === 'human' || normalized === 'random'
+  const handle = requested && !isBot && !isHumanMode ? decodeURIComponent(requested) : null
   const setup = await getDuelSetup(handle ?? undefined)
 
   return (
     <RankedDuel
       setup={setup}
       duration={timeLimit}
-      initialMode={opponent === 'bot' ? 'bot' : 'human'}
+      initialMode={isBot ? 'bot' : 'human'}
+      humanIntent={isHumanMode || Boolean(handle)}
       challenging={handle ?? undefined}
     />
   )

@@ -5,11 +5,13 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, Check, Copy, Crown, Globe2, Lock, LogOut, Play, UserPlus } from 'lucide-react'
 
+import { AccountGate } from '@/components/auth/account-gate'
 import { AppFrame } from '@/components/AppFrame'
 import { Keyboard } from '@/components/Keyboard'
 import { TypingText } from '@/components/TypingText'
 import { useTyping } from '@/hooks/use-typing'
 import { ME } from '@/lib/mock-data'
+import { useSession } from '@/lib/session'
 import {
   ARENA_TEXTS,
   type Room,
@@ -25,6 +27,7 @@ import {
 
 export function RoomLobby({ roomCode }: { roomCode: string }) {
   const router = useRouter()
+  const { session, ready } = useSession()
   const [room, setRoom] = useState<Room | null | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
@@ -33,6 +36,28 @@ export function RoomLobby({ roomCode }: { roomCode: string }) {
   useEffect(() => {
     setRoom(getRoom(roomCode))
   }, [roomCode])
+
+  if (!ready) {
+    return (
+      <AppFrame active="rooms">
+        <main className="grid flex-1 place-items-center text-sm text-mute">Checking account…</main>
+      </AppFrame>
+    )
+  }
+
+  if (!session) {
+    return (
+      <AppFrame active="rooms">
+        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <AccountGate
+            title="This room is account-only"
+            description="Rooms are live multiplayer lobbies. Log in or create a free account to join this room and race real people."
+            next={`/play/rooms/${roomCode}`}
+          />
+        </main>
+      </AppFrame>
+    )
+  }
 
   if (room === undefined) {
     return (
@@ -49,7 +74,7 @@ export function RoomLobby({ roomCode }: { roomCode: string }) {
           <Lock className="h-8 w-8 text-mute" />
           <h1 className="mt-4 text-2xl font-bold">Room not found</h1>
           <p className="mt-2 text-sm text-mute">Check the 6-digit Room ID, or ask the host to share it again.</p>
-          <Link href="/rooms" className="mt-5 rounded-lg bg-warm px-4 py-2 text-sm font-bold text-warm-ink">
+          <Link href="/play/rooms" className="mt-5 rounded-lg bg-warm px-4 py-2 text-sm font-bold text-warm-ink">
             Back to rooms
           </Link>
         </main>
@@ -99,14 +124,14 @@ export function RoomLobby({ roomCode }: { roomCode: string }) {
 
   const onLeave = () => {
     leaveRoom(room.roomCode)
-    router.push('/rooms')
+    router.push('/play/rooms')
   }
 
   return (
     <AppFrame active="rooms">
       <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <div className="mx-auto w-full max-w-4xl px-5 py-8 sm:px-8 sm:py-12">
-          <Link href="/rooms" className="inline-flex items-center gap-1.5 text-sm text-mute hover:text-fg">
+          <Link href="/play/rooms" className="inline-flex items-center gap-1.5 text-sm text-mute hover:text-fg">
             <ArrowLeft className="h-4 w-4" />
             Rooms
           </Link>
@@ -368,7 +393,7 @@ function RoomRace({ room }: { room: Room }) {
             ))}
           </div>
         </div>
-        <Link href="/rooms" className="mt-5 w-fit rounded-lg bg-warm px-4 py-2 text-sm font-bold text-warm-ink">
+        <Link href="/play/rooms" className="mt-5 w-fit rounded-lg bg-warm px-4 py-2 text-sm font-bold text-warm-ink">
           Back to rooms
         </Link>
       </main>

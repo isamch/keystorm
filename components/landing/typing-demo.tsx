@@ -103,7 +103,7 @@ export function TypingDemo() {
           </p>
           <div className="flex shrink-0 gap-2">
             <Link
-              href="/result"
+              href="/play/result"
               className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-warm px-4 py-2.5 text-sm font-bold text-warm-ink transition-transform active:scale-[0.98]"
             >
               See your card <ArrowRight className="h-4 w-4" />

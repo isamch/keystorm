@@ -1,9 +1,9 @@
 'use client'
 
-import { LandingHeader } from './landing-header'
 import { Hero } from './hero'
 import { TypingDemo } from './typing-demo'
 import { Reveal } from './reveal'
+import { TopBar } from '@/components/TopBar'
 import {
   ArenaSection,
   CoachSection,
@@ -27,7 +27,7 @@ export function LandingPage() {
       </div>
 
       <div className="relative z-10">
-        <LandingHeader />
+        <TopBar active="play" />
         <main>
           <Hero />
           <ScriptMarquee />

@@ -3,21 +3,18 @@
 import Link from 'next/link'
 import {
   ArrowRight,
-  ArrowUpRight,
-  BookOpen,
   CalendarDays,
-  Crown,
   DoorOpen,
   GraduationCap,
   Keyboard,
   Lock,
-  Settings2,
   Swords,
   Trophy,
 } from 'lucide-react'
 
 import { AppFrame } from '@/components/AppFrame'
 import { useGameSettings } from '@/lib/game'
+import { useSession } from '@/lib/session'
 
 const focusRing =
   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-warm focus-visible:ring-offset-2 focus-visible:ring-offset-ink'
@@ -32,14 +29,17 @@ type Mode = {
   badge: string
   meta: string[]
   accent: 'warm' | 'cold'
+  locked?: boolean
 }
 
 export function PlayHub() {
   const { settings } = useGameSettings()
+  const { session } = useSession()
+  const signedIn = Boolean(session)
 
   const modes: Mode[] = [
     {
-      href: '/duel',
+      href: '/play/duel',
       icon: Swords,
       eyebrow: 'Casual 1v1',
       title: 'Duel',
@@ -50,18 +50,19 @@ export function PlayHub() {
       accent: 'warm',
     },
     {
-      href: '/rooms',
+      href: signedIn ? '/play/rooms' : `/login?next=${encodeURIComponent('/play/rooms')}`,
       icon: DoorOpen,
       eyebrow: 'Play with friends',
       title: 'Rooms',
       body: 'Create a public room or keep it private with a 6-digit Room ID and a shared code.',
       image: '/modes/rooms.svg',
-      badge: 'Custom',
+      badge: signedIn ? 'Custom' : 'Account required',
       meta: [`${settings.roomMinPlayers}–${settings.roomMaxPlayers} players`, `${settings.roomRounds} rounds`],
       accent: 'cold',
+      locked: !signedIn,
     },
     {
-      href: '/daily',
+      href: '/play/daily',
       icon: CalendarDays,
       eyebrow: 'Daily gauntlet',
       title: 'Daily',
@@ -72,7 +73,7 @@ export function PlayHub() {
       accent: 'warm',
     },
     {
-      href: '/practice',
+      href: '/play/free-play',
       icon: Keyboard,
       eyebrow: 'No rating',
       title: 'Free Play',
@@ -96,26 +97,9 @@ export function PlayHub() {
               </p>
               <h1 className="mt-2 text-4xl font-black tracking-tight sm:text-6xl">Play</h1>
               <p className="mt-3 text-sm leading-relaxed text-mute sm:text-base">
-                Choose your arena. Race a stranger in Duel, survive the Battle Royale, or open a room for
-                friends.
+                Choose your arena. Race a rival or a pacing ghost, survive the Battle Royale, or open a
+                room for friends.
               </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Link
-                href="/leaderboard"
-                className={`inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-panel/80 px-3 text-sm font-semibold text-dim transition-colors hover:border-cold/50 hover:text-cold ${focusRing}`}
-              >
-                Ranks
-                <ArrowUpRight className="h-4 w-4" />
-              </Link>
-              <Link
-                href="/admin"
-                className={`inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-panel/80 px-3 text-sm font-semibold text-dim transition-colors hover:border-warm/50 hover:text-warm ${focusRing}`}
-              >
-                <Crown className="h-4 w-4" />
-                Owner
-                <Settings2 className="h-4 w-4" />
-              </Link>
             </div>
           </div>
 
@@ -172,13 +156,16 @@ export function PlayHub() {
 
                 <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3">
                   <Link
-                    href="/arena"
+                    href={signedIn ? '/play/battle-royale' : `/login?next=${encodeURIComponent('/play/battle-royale')}`}
+                    aria-label={signedIn ? 'Play Battle Royale' : 'Log in to play Battle Royale'}
                     className={`inline-flex h-12 items-center gap-3 rounded-xl bg-warm px-5 text-sm font-black text-warm-ink transition-transform hover:-translate-y-0.5 hover:bg-[#ffc04a] active:translate-y-0 motion-reduce:transform-none ${focusRing}`}
                   >
-                    Play Battle Royale
-                    <ArrowRight className="h-4 w-4" />
+                    {signedIn ? 'Play Battle Royale' : 'Log in to play'}
+                    {signedIn ? <ArrowRight className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
                   </Link>
-                  <span className="text-xs text-mute">Last one wins · no signup</span>
+                  <span className="text-xs text-mute">
+                    {signedIn ? 'Last one wins · account arena' : 'Account required to enter'}
+                  </span>
                 </div>
               </div>
             </article>
@@ -201,36 +188,6 @@ export function PlayHub() {
               ))}
             </div>
           </section>
-
-          <div className="mt-6 grid gap-3 sm:grid-cols-2">
-            <Link
-              href="/leaderboard"
-              className={`group flex items-center gap-3 rounded-xl border border-line bg-panel/60 p-4 transition-colors hover:border-cold/40 hover:bg-panel ${focusRing}`}
-            >
-              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-raise text-cold">
-                <Trophy className="h-4 w-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold">Leaderboard</p>
-                <p className="mt-0.5 truncate text-xs text-mute">Global · Arabic · Darija · Morocco</p>
-              </div>
-              <ArrowUpRight className="ml-auto h-4 w-4 shrink-0 text-faint transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
-            </Link>
-
-            <Link
-              href="/blog"
-              className={`group flex items-center gap-3 rounded-xl border border-line bg-panel/60 p-4 transition-colors hover:border-warm/40 hover:bg-panel ${focusRing}`}
-            >
-              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-raise text-warm">
-                <BookOpen className="h-4 w-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold">Field notes</p>
-                <p className="mt-0.5 truncate text-xs text-mute">Typing guides, drills, and mode breakdowns.</p>
-              </div>
-              <ArrowUpRight className="ml-auto h-4 w-4 shrink-0 text-faint transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
-            </Link>
-          </div>
 
           <div className="mt-6 grid gap-3 rounded-xl border border-line bg-panel/60 p-5 sm:grid-cols-2">
             <div className="flex items-start gap-3">
@@ -305,11 +262,11 @@ function ModeCard({ mode }: { mode: Mode }) {
 
         <Link
           href={mode.href}
-          aria-label={`Play ${mode.title}`}
+          aria-label={mode.locked ? `${mode.title} requires an account` : `Play ${mode.title}`}
           className={`mt-5 inline-flex h-11 items-center justify-between gap-3 rounded-lg border border-line bg-raise px-4 text-sm font-bold text-fg transition-colors hover:border-warm/50 hover:bg-warm hover:text-warm-ink ${focusRing}`}
         >
-          Play
-          <ArrowRight className="h-4 w-4" />
+          {mode.locked ? 'Log in to play' : 'Play'}
+          {mode.locked ? <Lock className="h-4 w-4 text-warm" /> : <ArrowRight className="h-4 w-4" />}
         </Link>
       </div>
     </article>

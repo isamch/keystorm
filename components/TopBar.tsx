@@ -1,78 +1,199 @@
+'use client'
+
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Flame } from 'lucide-react'
+import { usePathname } from 'next/navigation'
+import { ArrowRight, Menu, X } from 'lucide-react'
 
 import { ME } from '@/lib/mock-data'
+import { clearSession, useGuestName, useSession } from '@/lib/session'
 import type { NavKey } from '@/lib/types'
 
-const NAV: { key: NavKey; label: string; short?: string; href: string }[] = [
-  { key: 'play', label: 'Play', href: '/play' },
-  { key: 'duel', label: 'Duel', href: '/duel' },
-  { key: 'rooms', label: 'Rooms', href: '/rooms' },
-  { key: 'leaderboard', label: 'Leaderboard', short: 'Ranks', href: '/leaderboard' },
+const NAV = [
+  { label: 'Play', href: '/play', match: '/play' },
+  { label: 'Leaderboard', href: '/leaderboard', match: '/leaderboard' },
+  { label: 'Blog', href: '/blog', match: '/blog' },
 ]
 
 type Props = {
-  active: NavKey
-  /** During a race the chrome steps back: zero distractions is a promise. */
+  active?: NavKey
   quiet?: boolean
   guest?: boolean
 }
 
-export function TopBar({ active, quiet = false, guest = false }: Props) {
+export function TopBar({ quiet = false, guest = false }: Props) {
+  const pathname = usePathname()
+  const { session } = useSession()
+  const { name: guestName } = useGuestName()
+  const [open, setOpen] = useState(false)
+  const signedIn = Boolean(session) && !guest
+  const isAuthPage = pathname === '/login' || pathname === '/register'
+
+  useEffect(() => {
+    setOpen(false)
+  }, [pathname])
+
+  useEffect(() => {
+    if (!open) return
+    const close = () => setOpen(false)
+    window.addEventListener('resize', close)
+    return () => window.removeEventListener('resize', close)
+  }, [open])
+
+  const next = encodeURIComponent(pathname)
+
   return (
     <header
-      className={`flex h-14 shrink-0 items-center gap-3 border-b border-line px-3 transition-opacity duration-200 ease-out sm:gap-8 sm:px-8 ${
+      className={`sticky top-0 z-40 border-b border-line/80 bg-ink/80 backdrop-blur-xl transition-opacity duration-200 ${
         quiet ? 'pointer-events-none opacity-15' : 'opacity-100'
       }`}
     >
-      <Link href="/" className="shrink-0" aria-label="Keystorm home">
-        <Wordmark />
-      </Link>
-      <nav className="-mx-1 flex min-w-0 items-center gap-1 overflow-x-auto">
-        {NAV.map((n) => (
-          <Link
-            key={n.key}
-            href={n.href}
-            className={`shrink-0 whitespace-nowrap rounded-md px-2 py-1.5 text-[13px] font-medium transition-colors duration-150 ease-out sm:px-3 sm:text-sm ${
-              active === n.key ? 'bg-raise text-fg' : 'text-mute hover:text-fg'
-            }`}
-          >
-            {n.short ? (
-              <>
-                <span className="sm:hidden">{n.short}</span>
-                <span className="hidden sm:inline">{n.label}</span>
-              </>
-            ) : (
-              n.label
-            )}
-          </Link>
-        ))}
-      </nav>
-      <div className="ml-auto flex shrink-0 items-center gap-2 text-sm sm:gap-4">
-        {guest ? (
-          <span className="hidden whitespace-nowrap text-mute sm:inline">Playing as guest</span>
-        ) : (
-          <>
-            <span className="hidden items-center gap-1.5 whitespace-nowrap text-dim md:flex">
-              <Flame className="h-4 w-4 text-warm" strokeWidth={2.25} />
-              <span className="tabular font-semibold text-fg">{ME.streak}</span>
-            </span>
-            <span className="hidden whitespace-nowrap font-mono text-xs text-mute md:inline">
-              {ME.division} · <span className="text-fg">{ME.rating}</span>
-            </span>
-          </>
-        )}
-        <Link
-          href="/profile/isam"
-          className={`grid h-8 w-8 place-items-center rounded-full bg-warm text-xs font-bold text-warm-ink ${
-            active === 'profile' ? 'ring-2 ring-warm/70 ring-offset-2 ring-offset-ink' : ''
-          }`}
-          aria-label="Your profile"
-        >
-          {guest ? '?' : 'IS'}
+      <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-3 px-4 sm:px-8">
+        <Link href="/" className="shrink-0" aria-label="Keystorm home">
+          <Wordmark />
         </Link>
+
+        <nav className="hidden items-center gap-1 md:flex" aria-label="Primary">
+          {NAV.map((item) => {
+            const active = pathname === item.match || pathname.startsWith(`${item.match}/`)
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active ? 'page' : undefined}
+                className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+                  active ? 'bg-raise text-fg' : 'text-mute hover:text-fg'
+                }`}
+              >
+                {item.label}
+              </Link>
+            )
+          })}
+        </nav>
+
+        <div className="ml-auto flex items-center gap-2">
+          {!isAuthPage && (
+            <>
+              {signedIn ? (
+                <>
+                  <span className="hidden font-mono text-xs text-mute lg:inline">
+                    {ME.division} · <span className="text-fg">{ME.rating}</span>
+                  </span>
+                  <Link
+                    href={`/profile/${session?.handle ?? 'isam'}`}
+                    className="grid h-8 w-8 place-items-center rounded-full bg-warm text-[10px] font-bold text-warm-ink"
+                    aria-label="Your profile"
+                  >
+                    {initials(session?.name ?? 'Player')}
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <Link
+                    href={`/login?next=${next}`}
+                    className="hidden px-2 py-1.5 text-sm font-semibold text-mute transition-colors hover:text-fg sm:inline-flex"
+                  >
+                    Log in
+                  </Link>
+                  <Link
+                    href="/play/free-play"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-warm px-3 text-sm font-bold text-warm-ink transition-transform active:scale-[0.98]"
+                  >
+                    Play free
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </>
+              )}
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => setOpen((value) => !value)}
+            aria-label={open ? 'Close menu' : 'Open menu'}
+            aria-expanded={open}
+            className="grid h-9 w-9 place-items-center rounded-lg border border-line text-mute transition-colors hover:text-fg md:hidden"
+          >
+            {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+          </button>
+        </div>
       </div>
+
+      {open && (
+        <div className="border-t border-line bg-ink/95 px-4 py-3 backdrop-blur-xl md:hidden">
+          <nav className="mx-auto flex w-full max-w-6xl flex-col gap-1" aria-label="Mobile">
+            {NAV.map((item) => {
+              const active = pathname === item.match || pathname.startsWith(`${item.match}/`)
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? 'page' : undefined}
+                  className={`rounded-lg px-3 py-2.5 text-sm font-semibold ${
+                    active ? 'bg-raise text-fg' : 'text-dim hover:bg-raise hover:text-fg'
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              )
+            })}
+
+            {!isAuthPage && (
+              <div className="mt-2 grid grid-cols-2 gap-2 border-t border-line pt-3">
+                {signedIn ? (
+                  <>
+                    <Link
+                      href={`/profile/${session?.handle ?? 'isam'}`}
+                      className="rounded-lg border border-line px-3 py-2.5 text-center text-sm font-semibold text-fg"
+                    >
+                      Profile
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clearSession()
+                        setOpen(false)
+                      }}
+                      className="rounded-lg border border-line px-3 py-2.5 text-center text-sm font-semibold text-mute hover:text-fg"
+                    >
+                      Log out
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <Link
+                      href={`/login?next=${next}`}
+                      className="rounded-lg border border-line px-3 py-2.5 text-center text-sm font-semibold text-fg"
+                    >
+                      Log in
+                    </Link>
+                    <Link
+                      href={`/register?next=${next}`}
+                      className="rounded-lg bg-warm px-3 py-2.5 text-center text-sm font-bold text-warm-ink"
+                    >
+                      Create account
+                    </Link>
+                  </>
+                )}
+              </div>
+            )}
+            {guestName && !signedIn && (
+              <p className="px-3 pt-2 text-[11px] text-mute">Guest name · {guestName}</p>
+            )}
+          </nav>
+        </div>
+      )}
     </header>
+  )
+}
+
+function initials(name: string) {
+  return (
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase())
+      .join('') || 'P'
   )
 }
 

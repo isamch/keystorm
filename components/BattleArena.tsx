@@ -2,12 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Crown, Play, Shield, Timer, Trophy, Users } from 'lucide-react'
+import { Play, Shield, Timer, Trophy, Users } from 'lucide-react'
 
+import { AccountGate } from '@/components/auth/account-gate'
 import { AppFrame } from '@/components/AppFrame'
 import { Keyboard } from '@/components/Keyboard'
 import { TypingText } from '@/components/TypingText'
 import { useTyping } from '@/hooks/use-typing'
+import { useSession } from '@/lib/session'
 import {
   ARENA_TEXTS,
   type ArenaPlayer,
@@ -22,6 +24,9 @@ type RoundResult = { scores: Record<string, number>; eliminated: string[]; playe
 
 export function BattleArena() {
   const { settings } = useGameSettings()
+  const { session, ready } = useSession()
+  const signedIn = Boolean(session)
+  const myHandle = session?.handle ?? 'Player'
   const [players, setPlayers] = useState<ArenaPlayer[]>([])
   const [alive, setAlive] = useState<ArenaPlayer[]>([])
   const [phase, setPhase] = useState<Phase>('lobby')
@@ -38,10 +43,12 @@ export function BattleArena() {
 
   useEffect(() => {
     if (phase !== 'lobby') return
-    const next = buildArenaPlayers(settings)
+    const next = buildArenaPlayers(settings).map((player) =>
+      player.isMe ? { ...player, handle: myHandle, flag: signedIn ? player.flag : 'GU' } : player,
+    )
     setPlayers(next)
     setAlive(next)
-  }, [phase, settings])
+  }, [phase, settings, myHandle, signedIn])
 
   const engine = useTyping(text, {
     enabled: phase === 'racing' && alive.some((p) => p.isMe),
@@ -49,6 +56,7 @@ export function BattleArena() {
   })
 
   const meAlive = alive.some((p) => p.isMe)
+  const canStart = signedIn && players.length >= 2
   const myScore = useMemo(() => {
     if (!engine.started) return 0
     const correct = engine.typed.filter((c, i) => c === engine.chars[i]).length
@@ -115,6 +123,28 @@ export function BattleArena() {
   const ranked = [...alive].sort((a, b) => (last.scores[b.handle] ?? 0) - (last.scores[a.handle] ?? 0))
   const winner = ranked[0]
 
+  if (!ready) {
+    return (
+      <AppFrame active="play">
+        <main className="grid flex-1 place-items-center text-sm text-mute">Checking account…</main>
+      </AppFrame>
+    )
+  }
+
+  if (!signedIn) {
+    return (
+      <AppFrame active="play">
+        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <AccountGate
+            title="Battle Royale needs an account"
+            description="Battle Royale is a live elimination arena. Log in or create a free account to join the lobby, keep your placement, and race the next round."
+            next="/play/battle-royale"
+          />
+        </main>
+      </AppFrame>
+    )
+  }
+
   return (
     <AppFrame active="play" quiet={phase === 'racing'}>
       <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
@@ -130,10 +160,6 @@ export function BattleArena() {
                     drop each round. Same text for everyone.
                   </p>
                 </div>
-                <Link href="/admin" className="inline-flex w-fit items-center gap-2 text-sm text-mute hover:text-warm">
-                  <Crown className="h-4 w-4" />
-                  Owner settings
-                </Link>
               </div>
 
               <div className="mt-6 grid gap-3 sm:grid-cols-3">
@@ -180,12 +206,13 @@ export function BattleArena() {
                 <button
                   type="button"
                   onClick={start}
-                  disabled={players.length < 2}
+                  disabled={!canStart}
                   className="mt-4 inline-flex items-center gap-2 rounded-lg bg-cold px-4 py-2.5 text-sm font-bold text-ink hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <Play className="h-4 w-4" />
                   Start Battle Royale
                 </button>
+                {!canStart && <p className="mt-2 text-xs text-mute">The lobby needs at least two players.</p>}
               </div>
             </>
           )}

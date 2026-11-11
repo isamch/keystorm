@@ -270,13 +270,13 @@ export function Profile({ data }: Props) {
               </button>
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <Link
-                  href="/duel?opponent=bot"
+                  href="/play/duel?opponent=bot"
                   className="flex items-center justify-center gap-1.5 rounded-lg border border-line px-3 py-2 text-xs font-semibold text-dim transition-colors duration-150 hover:bg-raise hover:text-fg"
                 >
                   Ghost practice
                 </Link>
                 <Link
-                  href="/daily"
+                  href="/play/daily"
                   className="flex items-center justify-center gap-1.5 rounded-lg border border-line px-3 py-2 text-xs font-semibold text-dim transition-colors duration-150 hover:bg-raise hover:text-fg"
                 >
                   Daily #142
@@ -295,7 +295,7 @@ export function Profile({ data }: Props) {
 }
 
 function rivalHandle(handle?: string) {
-  return handle ? `/duel?opponent=${encodeURIComponent(handle)}` : '/duel'
+  return handle ? `/play/duel?opponent=${encodeURIComponent(handle)}` : '/play/duel'
 }
 
 function Badge({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {

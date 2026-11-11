@@ -1,47 +1,8 @@
 import Link from 'next/link'
-import { ArrowRight, ArrowUpRight, BookOpen, Swords } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Swords } from 'lucide-react'
 
 import { Wordmark } from '@/components/TopBar'
 import { BLOG_POSTS } from '@/lib/blog'
-
-export function BlogHeader() {
-  return (
-    <header className="sticky top-0 z-40 border-b border-line/80 bg-ink/75 backdrop-blur-xl">
-      <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-5 px-5 sm:px-8">
-        <Link href="/" aria-label="Keystorm home" className="shrink-0">
-          <Wordmark />
-        </Link>
-        <nav className="hidden items-center gap-1 md:flex">
-          <Link href="/" className="rounded-md px-3 py-1.5 text-sm font-medium text-mute transition-colors hover:text-fg">
-            Home
-          </Link>
-          <Link href="/play" className="rounded-md px-3 py-1.5 text-sm font-medium text-mute transition-colors hover:text-fg">
-            Play
-          </Link>
-          <Link href="/blog" className="rounded-md bg-raise px-3 py-1.5 text-sm font-medium text-fg">
-            Field notes
-          </Link>
-          <Link href="/leaderboard" className="rounded-md px-3 py-1.5 text-sm font-medium text-mute transition-colors hover:text-fg">
-            Leaderboard
-          </Link>
-        </nav>
-        <div className="ml-auto flex items-center gap-2">
-          <span className="hidden items-center gap-1.5 text-xs text-mute sm:flex">
-            <BookOpen className="h-3.5 w-3.5 text-warm" />
-            {BLOG_POSTS.length} articles
-          </span>
-          <Link
-            href="/practice"
-            className="inline-flex h-9 items-center gap-2 rounded-lg bg-warm px-4 text-sm font-bold text-warm-ink transition-transform active:scale-[0.98]"
-          >
-            Play free
-            <ArrowRight className="h-4 w-4" />
-          </Link>
-        </div>
-      </div>
-    </header>
-  )
-}
 
 export function BlogFooter() {
   return (
@@ -68,10 +29,10 @@ export function BlogFooter() {
         <div>
           <h2 className="font-mono text-[10px] uppercase tracking-[0.18em] text-mute">Play</h2>
           <ul className="mt-3 space-y-2 text-sm">
-            <li><Link href="/practice" className="text-dim transition-colors hover:text-fg">Free play</Link></li>
-            <li><Link href="/duel" className="text-dim transition-colors hover:text-fg">Casual duel</Link></li>
-            <li><Link href="/arena" className="text-dim transition-colors hover:text-fg">Battle Royale</Link></li>
-            <li><Link href="/daily" className="text-dim transition-colors hover:text-fg">Daily Gauntlet</Link></li>
+            <li><Link href="/play/free-play" className="text-dim transition-colors hover:text-fg">Free play</Link></li>
+            <li><Link href="/play/duel" className="text-dim transition-colors hover:text-fg">Casual duel</Link></li>
+            <li><Link href="/play/battle-royale" className="text-dim transition-colors hover:text-fg">Battle Royale</Link></li>
+            <li><Link href="/play/daily" className="text-dim transition-colors hover:text-fg">Daily Gauntlet</Link></li>
           </ul>
         </div>
       </div>
@@ -98,7 +59,7 @@ export function BlogCta() {
           <p className="mt-1 text-sm text-mute">Free play, no rating, no signup.</p>
         </div>
         <Link
-          href="/practice"
+          href="/play/free-play"
           className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg bg-warm px-4 text-sm font-bold text-warm-ink"
         >
           Start free play <ArrowRight className="h-4 w-4" />
