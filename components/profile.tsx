@@ -7,7 +7,7 @@ import { ArrowUpRight, Award, Check, Copy, Flame, Share2, Swords, Target, Trophy
 
 import { AppFrame } from '@/components/AppFrame'
 import { CurrencyBadge } from '@/components/economy/currency'
-import { WALLET } from '@/lib/mock-data'
+import { useSession } from '@/lib/session'
 import type { ProfileData } from '@/lib/types'
 
 type Props = {
@@ -47,6 +47,7 @@ export function Profile({ data }: Props) {
     : 100
   const gainLabel = (value: number, unit: string) =>
     `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(unit === 'pts' ? 1 : 0)} ${unit}`
+  const { session } = useSession()
   const [copied, setCopied] = useState(false)
 
   const share = async () => {
@@ -132,8 +133,12 @@ export function Profile({ data }: Props) {
               <Badge icon={<Target className="h-3.5 w-3.5 text-cold" />}>CPM · {me.bestWpm * 5}</Badge>
               <Badge icon={<Swords className="h-3.5 w-3.5 text-cold" />}>{me.season.wins} wins this season</Badge>
               <Badge icon={<Award className="h-3.5 w-3.5 text-ok" />}>Replay verified</Badge>
-              <CurrencyBadge kind="diamonds" value={WALLET.diamonds} />
-              <CurrencyBadge kind="sparks" value={WALLET.sparks} />
+              {isMe && session && (
+                <>
+                  <CurrencyBadge kind="diamonds" value={session.wallet.diamonds} />
+                  <CurrencyBadge kind="sparks" value={session.wallet.sparks} />
+                </>
+              )}
             </div>
           </header>
 

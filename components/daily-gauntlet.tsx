@@ -9,6 +9,7 @@ import { Keyboard } from '@/components/Keyboard'
 import { TypingText } from '@/components/TypingText'
 import { shareText } from '@/components/ShareCard'
 import { useLastRun } from '@/app/providers'
+import { newRunId } from '@/lib/run-id'
 import { useTyping, type RunStats } from '@/hooks/use-typing'
 import type { GauntletData, Lang } from '@/lib/types'
 
@@ -62,7 +63,7 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
       setResult(s)
       setRuns(nextRuns)
       setBest(nextBest)
-      setLast({ mode: 'daily', stats: s })
+      setLast({ mode: 'daily', stats: s, runId: newRunId() })
       try {
         window.localStorage.setItem(storageKey, JSON.stringify({ used: nextRuns, best: nextBest }))
       } catch {}

@@ -17,6 +17,7 @@ import {
 
 import { CosmicBackdrop } from '@/components/CosmicBackdrop'
 import { TopBar } from '@/components/TopBar'
+import { DEMO_WALLET } from '@/lib/mock-data'
 import { handleFromEmail, saveSession } from '@/lib/session'
 import { isSupabaseConfigured } from '@/lib/supabase/config'
 import { getSupabaseBrowserClient } from '@/lib/supabase/client'
@@ -46,6 +47,7 @@ export function AuthScreen({ mode, next }: { mode: AuthMode; next?: string }) {
       email: userEmail,
       provider,
       role: 'player',
+      wallet: DEMO_WALLET,
       createdAt: Date.now(),
     })
     router.push(redirectTo)

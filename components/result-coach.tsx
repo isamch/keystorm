@@ -1,16 +1,18 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { animate, AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { CalendarDays, Check, ChevronDown, Copy, RotateCcw, Swords, Target } from 'lucide-react'
 
 import { AppFrame } from '@/components/AppFrame'
+import { CurrencyBadge } from '@/components/economy/currency'
 import { CoachPanel } from '@/components/CoachPanel'
 import { DrillModal } from '@/components/DrillModal'
 import { ShareCard } from '@/components/ShareCard'
 import { useLastRun } from '@/app/providers'
 import { GAUNTLET, ME, OPPONENTS, SAMPLE_DAILY_RUN } from '@/lib/mock-data'
+import { awardRun, type RewardResult } from '@/lib/wallet'
 import type { Opponent, RunStats } from '@/lib/types'
 
 type Props = {
@@ -23,10 +25,27 @@ export function ResultCoach({ guest = false }: Props) {
   const [coachOpen, setCoachOpen] = useState(true)
   const [drillOpen, setDrillOpen] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [reward, setReward] = useState<RewardResult | null>(null)
+  const claimedRun = useRef<string | null>(null)
 
   useEffect(() => {
     if (window.matchMedia('(max-width: 640px)').matches) setCoachOpen(false)
   }, [])
+
+  useEffect(() => {
+    if (guest || !last?.runId || claimedRun.current === last.runId) return
+    claimedRun.current = last.runId
+    const mode = last.mode === 'duel' ? 'duel' : 'daily'
+    let active = true
+    awardRun(last.runId, mode)
+      .then((result) => {
+        if (active && result.awarded) setReward(result)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [guest, last?.runId, last?.mode])
 
   if (!ready) {
     return <div className="h-screen bg-ink" />
@@ -106,6 +125,17 @@ export function ResultCoach({ guest = false }: Props) {
               <Metric label="Net CPM" value={stats.netCpm} />
               <Metric label="Raw CPM" value={stats.rawCpm} />
             </dl>
+
+            {reward?.awarded && (
+              <div
+                className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line bg-panel/50 px-3 py-2.5"
+                aria-live="polite"
+              >
+                <span className="text-xs font-semibold uppercase tracking-wider text-mute">Run reward</span>
+                <CurrencyBadge kind="sparks" value={`+${reward.sparks}`} />
+                {reward.diamonds > 0 && <CurrencyBadge kind="diamonds" value={`+${reward.diamonds}`} />}
+              </div>
+            )}
 
             <div className="mt-6 flex flex-wrap gap-2">
               {isDuel ? (

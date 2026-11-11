@@ -55,7 +55,7 @@ export const ME: Me = {
   countryRank: 148,
 }
 
-export const WALLET = { diamonds: 248, sparks: 1_240 }
+export const DEMO_WALLET = { diamonds: 248, sparks: 1_240 }
 
 export const OPPONENTS: { human: Opponent; bot: Opponent } = {
   human: { handle: 'amine.k', flag: 'MA', rating: 1702, division: 'Diamond II', wpm: 96, isBot: false },

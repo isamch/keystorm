@@ -11,6 +11,11 @@ export type NavKey =
   | 'leaderboard'
   | 'profile'
 
+export type Wallet = {
+  diamonds: number
+  sparks: number
+}
+
 export type RunStats = {
   wpm: number
   netCpm: number
@@ -27,6 +32,7 @@ export type RunMode = 'daily' | 'duel'
 export type Outcome = 'win' | 'loss'
 
 export type LastRun = {
+  runId?: string
   mode: RunMode
   stats: RunStats
   outcome?: Outcome

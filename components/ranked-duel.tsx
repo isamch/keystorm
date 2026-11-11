@@ -10,6 +10,7 @@ import { AppFrame } from '@/components/AppFrame'
 import { Keyboard } from '@/components/Keyboard'
 import { TypingText } from '@/components/TypingText'
 import { useLastRun } from '@/app/providers'
+import { newRunId } from '@/lib/run-id'
 import { useTyping, type RunStats } from '@/hooks/use-typing'
 import { useGuestName, useSession } from '@/lib/session'
 import type { DuelSetup, Opponent } from '@/lib/types'
@@ -79,7 +80,7 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
     setOutcome(result)
     setPhase('done')
     window.setTimeout(() => {
-      setLast({ mode: 'duel', stats: s, outcome: result, opponent: opp, duration: limit })
+      setLast({ mode: 'duel', stats: s, outcome: result, opponent: opp, duration: limit, runId: newRunId() })
       router.push('/play/result')
     }, 1400)
   }

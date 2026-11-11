@@ -38,6 +38,7 @@ import {
 
 import { CosmicBackdrop } from '@/components/CosmicBackdrop'
 import { DiamondIcon, SparkIcon } from '@/components/economy/currency'
+import { DEMO_WALLET } from '@/lib/mock-data'
 import { Wordmark } from '@/components/TopBar'
 import {
   type AdminUser,
@@ -99,6 +100,7 @@ const DEMO_OWNER: SessionUser = {
   email: 'isam@keystorm.gg',
   provider: 'google',
   role: 'owner',
+  wallet: DEMO_WALLET,
   createdAt: Date.now(),
 }
 

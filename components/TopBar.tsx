@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation'
 import { ArrowRight, Menu, ShieldCheck, X } from 'lucide-react'
 
 import { CurrencyBadge } from '@/components/economy/currency'
-import { ME, WALLET } from '@/lib/mock-data'
+import { DEMO_WALLET, ME } from '@/lib/mock-data'
 import { clearSession, useGuestName, useSession } from '@/lib/session'
 import { isSupabaseConfigured } from '@/lib/supabase/config'
 import { getSupabaseBrowserClient } from '@/lib/supabase/client'
@@ -30,6 +30,7 @@ export function TopBar({ quiet = false, guest = false }: Props) {
   const { name: guestName } = useGuestName()
   const [open, setOpen] = useState(false)
   const signedIn = Boolean(session) && !guest
+  const wallet = session?.wallet ?? DEMO_WALLET
   const isAdmin = signedIn && (session?.role === 'owner' || session?.role === 'admin')
   const isAuthPage = pathname === '/login' || pathname === '/register'
 
@@ -90,8 +91,8 @@ export function TopBar({ quiet = false, guest = false }: Props) {
                     </Link>
                   )}
                   <div className="hidden items-center gap-1.5 lg:flex" aria-label="Your wallet">
-                    <CurrencyBadge kind="diamonds" value={WALLET.diamonds} />
-                    <CurrencyBadge kind="sparks" value={WALLET.sparks} />
+                    <CurrencyBadge kind="diamonds" value={wallet.diamonds} />
+                    <CurrencyBadge kind="sparks" value={wallet.sparks} />
                   </div>
                   <span
                     className="hidden items-center gap-1 font-mono text-xs text-mute xl:inline-flex"
@@ -159,8 +160,8 @@ export function TopBar({ quiet = false, guest = false }: Props) {
 
             {signedIn && (
               <div className="mt-2 flex gap-2 border-t border-line px-3 pt-3" aria-label="Your wallet">
-                <CurrencyBadge kind="diamonds" value={WALLET.diamonds} />
-                <CurrencyBadge kind="sparks" value={WALLET.sparks} />
+                <CurrencyBadge kind="diamonds" value={wallet.diamonds} />
+                <CurrencyBadge kind="sparks" value={wallet.sparks} />
               </div>
             )}
 
