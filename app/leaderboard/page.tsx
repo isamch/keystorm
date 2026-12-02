@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 
 import { Leaderboard } from '@/components/leaderboard'
 import { getLeaderboard } from '@/lib/mock-api'
+import { getLeaderboardData } from '@/lib/server-data'
 
 export const metadata: Metadata = {
   title: 'Leaderboard — Keystorm',
@@ -13,6 +14,7 @@ type Props = {
 }
 
 export default async function LeaderboardPage({ searchParams }: Props) {
-  const [{ scope, mode }, data] = await Promise.all([searchParams, getLeaderboard()])
+  const [{ scope, mode }, realData] = await Promise.all([searchParams, getLeaderboardData()])
+  const data = realData ?? (await getLeaderboard())
   return <Leaderboard data={data} initialScope={scope} mode={mode} />
 }

@@ -31,6 +31,14 @@ export type RunMode = 'daily' | 'duel'
 
 export type Outcome = 'win' | 'loss'
 
+export type RunReward = {
+  awarded: boolean
+  sparks: number
+  diamonds: number
+  wallet?: Wallet
+  error?: string
+}
+
 export type LastRun = {
   runId?: string
   mode: RunMode
@@ -38,6 +46,7 @@ export type LastRun = {
   outcome?: Outcome
   opponent?: Opponent
   duration?: number
+  reward?: RunReward
 }
 
 export type LangMeta = {

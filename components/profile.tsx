@@ -3,11 +3,30 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowUpRight, Award, Check, Copy, Flame, Share2, Swords, Target, Trophy } from 'lucide-react'
+import {
+  ArrowUpRight,
+  Award,
+  BarChart3,
+  Check,
+  Copy,
+  Flame,
+  Gamepad2,
+  Keyboard as KeyboardIcon,
+  RotateCcw,
+  Settings2,
+  Share2,
+  Sparkles,
+  Swords,
+  Target,
+  Trophy,
+  Volume2,
+} from 'lucide-react'
 
 import { AppFrame } from '@/components/AppFrame'
 import { CurrencyBadge } from '@/components/economy/currency'
+import { playFinishSound, playKeySound, playRewardSound } from '@/lib/sound'
 import { useSession } from '@/lib/session'
+import { useUserSettings } from '@/lib/user-settings'
 import type { ProfileData } from '@/lib/types'
 
 type Props = {
@@ -49,6 +68,8 @@ export function Profile({ data }: Props) {
     `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(unit === 'pts' ? 1 : 0)} ${unit}`
   const { session } = useSession()
   const [copied, setCopied] = useState(false)
+  const [tab, setTab] = useState<'overview' | 'settings'>('overview')
+  const activeTab = isMe ? tab : 'overview'
 
   const share = async () => {
     try {
@@ -142,6 +163,38 @@ export function Profile({ data }: Props) {
             </div>
           </header>
 
+          {isMe && (
+            <div className="mt-6 flex gap-1 border-b border-line" role="tablist" aria-label="Profile sections">
+              <button
+                role="tab"
+                aria-selected={tab === 'overview'}
+                onClick={() => setTab('overview')}
+                className={`flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition-colors ${
+                  tab === 'overview'
+                    ? 'border-warm text-fg'
+                    : 'border-transparent text-mute hover:text-fg'
+                }`}
+              >
+                <BarChart3 className="h-4 w-4" /> Overview
+              </button>
+              <button
+                role="tab"
+                aria-selected={tab === 'settings'}
+                onClick={() => setTab('settings')}
+                className={`flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold transition-colors ${
+                  tab === 'settings'
+                    ? 'border-warm text-fg'
+                    : 'border-transparent text-mute hover:text-fg'
+                }`}
+              >
+                <Settings2 className="h-4 w-4" /> Settings
+              </button>
+            </div>
+          )}
+
+          {activeTab === 'settings' ? (
+            <SettingsPanel />
+          ) : (
           <div className="mt-10 grid gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
             <section className="min-w-0">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -297,9 +350,194 @@ export function Profile({ data }: Props) {
               </p>
             </aside>
           </div>
+          )}
         </div>
       </main>
     </AppFrame>
+  )
+}
+
+function SettingsPanel() {
+  const { settings, update, reset } = useUserSettings()
+
+  return (
+    <div className="mt-8 max-w-3xl">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 className="text-lg font-bold">Player settings</h2>
+          <p className="mt-1 text-sm text-mute">Saved on this device. Changes apply instantly across the arena.</p>
+        </div>
+        <button
+          type="button"
+          onClick={reset}
+          className="flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-xs font-semibold text-mute transition-colors hover:bg-raise hover:text-fg"
+        >
+          <RotateCcw className="h-3.5 w-3.5" /> Reset defaults
+        </button>
+      </div>
+
+      <div className="mt-6 grid gap-5">
+        <section className="rounded-2xl border border-line bg-panel/60 p-5 sm:p-6">
+          <div className="flex items-center gap-3">
+            <span className="grid h-10 w-10 place-items-center rounded-xl border border-warm/25 bg-warm/10 text-warm">
+              <Volume2 className="h-5 w-5" />
+            </span>
+            <div>
+              <h3 className="font-bold">Audio</h3>
+              <p className="text-xs text-mute">Exact Alpaca Switch keys and polished finish sounds.</p>
+            </div>
+          </div>
+
+          <div className="mt-5 divide-y divide-line">
+            <SettingToggle
+              label="Sound effects"
+              description="Master switch for all game audio."
+              checked={settings.soundEnabled}
+              onChange={(value) => {
+                update({ soundEnabled: value })
+                if (value) playKeySound('key')
+              }}
+            />
+
+            <div className={`py-4 ${settings.soundEnabled ? '' : 'opacity-40'}`}>
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm font-semibold">Master volume</p>
+                  <p className="mt-0.5 text-xs text-mute">Balance the arena against your own music.</p>
+                </div>
+                <span className="font-mono text-sm font-bold text-warm">{settings.volume}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={settings.volume}
+                disabled={!settings.soundEnabled}
+                onChange={(event) => update({ volume: Number(event.target.value) })}
+                className="mt-4 h-1.5 w-full cursor-pointer accent-warm disabled:cursor-not-allowed"
+                aria-label="Master volume"
+              />
+            </div>
+
+            <SettingToggle
+              label="Alpaca Switch keys"
+              description="Exact Alpaca press and release recordings on every key."
+              checked={settings.keyboardSounds}
+              onChange={(value) => update({ keyboardSounds: value })}
+              disabled={!settings.soundEnabled}
+              icon={<KeyboardIcon className="h-4 w-4" />}
+            />
+            <SettingToggle
+              label="Finish & reward"
+              description="Professional finish and reward chimes."
+              checked={settings.finishSounds}
+              onChange={(value) => update({ finishSounds: value })}
+              disabled={!settings.soundEnabled}
+              icon={<Sparkles className="h-4 w-4" />}
+            />
+          </div>
+
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => playKeySound('key')}
+              disabled={!settings.soundEnabled || !settings.keyboardSounds}
+              className="rounded-lg border border-line px-3 py-2 text-xs font-semibold text-dim transition-colors hover:bg-raise hover:text-fg disabled:opacity-40"
+            >
+              Test key
+            </button>
+            <button
+              type="button"
+              onClick={() => playFinishSound()}
+              disabled={!settings.soundEnabled || !settings.finishSounds}
+              className="rounded-lg border border-line px-3 py-2 text-xs font-semibold text-dim transition-colors hover:bg-raise hover:text-fg disabled:opacity-40"
+            >
+              Test finish
+            </button>
+            <button
+              type="button"
+              onClick={() => playRewardSound()}
+              disabled={!settings.soundEnabled || !settings.finishSounds}
+              className="rounded-lg border border-line px-3 py-2 text-xs font-semibold text-dim transition-colors hover:bg-raise hover:text-fg disabled:opacity-40"
+            >
+              Test reward
+            </button>
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-line bg-panel/60 p-5 sm:p-6">
+          <div className="flex items-center gap-3">
+            <span className="grid h-10 w-10 place-items-center rounded-xl border border-cold/25 bg-cold/10 text-cold">
+              <Gamepad2 className="h-5 w-5" />
+            </span>
+            <div>
+              <h3 className="font-bold">Gameplay</h3>
+              <p className="text-xs text-mute">Adjust how the arena looks while you type.</p>
+            </div>
+          </div>
+
+          <div className="mt-5 divide-y divide-line">
+            <SettingToggle
+              label="On-screen keyboard"
+              description="Hide it for a cleaner race. Typing sounds keep working."
+              checked={settings.showKeyboard}
+              onChange={(value) => update({ showKeyboard: value })}
+              icon={<KeyboardIcon className="h-4 w-4" />}
+            />
+          </div>
+        </section>
+      </div>
+    </div>
+  )
+}
+
+function SettingToggle({
+  label,
+  description,
+  checked,
+  onChange,
+  disabled = false,
+  icon,
+}: {
+  label: string
+  description: string
+  checked: boolean
+  onChange: (value: boolean) => void
+  disabled?: boolean
+  icon?: React.ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className={`group flex w-full items-center justify-between gap-4 rounded-xl py-4 text-left transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-warm/45 disabled:cursor-not-allowed ${
+        disabled ? 'opacity-40' : 'hover:opacity-90'
+      }`}
+    >
+      <span className="min-w-0">
+        <span className="flex items-center gap-1.5 text-sm font-semibold text-fg">
+          {icon}
+          {label}
+        </span>
+        <span className="mt-0.5 block text-xs leading-relaxed text-mute">{description}</span>
+      </span>
+      <span
+        className={`relative h-7 w-12 shrink-0 rounded-full border shadow-inner shadow-black/20 transition-colors duration-200 ease-out ${
+          checked ? 'border-warm/70 bg-warm' : 'border-line bg-raise'
+        }`}
+      >
+        <span
+          className={`absolute left-1 top-1 h-5 w-5 rounded-full shadow-[0_2px_6px_rgba(0,0,0,0.35)] transition-transform duration-200 ease-out ${
+            checked ? 'translate-x-5 bg-warm-ink' : 'translate-x-0 bg-fg/85'
+          }`}
+        />
+      </span>
+    </button>
   )
 }
 

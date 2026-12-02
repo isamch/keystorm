@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import { playKeyReleaseSound, playKeySound } from '@/lib/sound'
 import type { RunStats } from '@/lib/types'
 
 export type { RunStats }
@@ -30,12 +31,14 @@ export function useTyping(text: string, { enabled = true, timeLimit, onFinish }:
   const [now, setNow] = useState(0)
   const keystrokes = useRef({ total: 0, correct: 0 })
   const correctTimes = useRef<number[]>([])
+  const typedRef = useRef<string[]>([])
   const finishRef = useRef(onFinish)
   finishRef.current = onFinish
 
   const finished = endAt !== null
 
   const reset = useCallback(() => {
+    typedRef.current = []
     setTyped([])
     setStartAt(null)
     setEndAt(null)
@@ -72,7 +75,10 @@ export function useTyping(text: string, { enabled = true, timeLimit, onFinish }:
       if (e.metaKey || e.ctrlKey || e.altKey) return
       if (e.key === 'Backspace') {
         e.preventDefault()
-        setTyped((t) => t.slice(0, -1))
+        if (!e.repeat) playKeySound('backspace')
+        const next = typedRef.current.slice(0, -1)
+        typedRef.current = next
+        setTyped(next)
         return
       }
       const produced = graphemes(e.key)
@@ -85,33 +91,42 @@ export function useTyping(text: string, { enabled = true, timeLimit, onFinish }:
         setStartAt(t)
         setNow(t)
       }
-      setTyped((prev) => {
-        const next = [...prev]
-        for (const ch of produced) {
-          if (next.length >= chars.length) break
-          const ok = ch === chars[next.length]
-          keystrokes.current.total += 1
-          if (ok) {
-            keystrokes.current.correct += 1
-            correctTimes.current.push(t - start)
-          }
-          next.push(ch)
+      const next = [...typedRef.current]
+      for (const ch of produced) {
+        if (next.length >= chars.length) break
+        const ok = ch === chars[next.length]
+        if (!e.repeat && ch === produced[0] && next.length < chars.length) {
+          playKeySound(ok ? (ch === ' ' ? 'space' : 'key') : 'error')
         }
-        if (next.length >= chars.length) {
-          window.setTimeout(() => {
-            setEndAt(t)
-            finishRef.current?.(computeStats(chars, next, start, t, keystrokes.current, correctTimes.current))
-          }, 0)
+        keystrokes.current.total += 1
+        if (ok) {
+          keystrokes.current.correct += 1
+          correctTimes.current.push(t - start)
         }
-        return next
-      })
+        next.push(ch)
+      }
+      typedRef.current = next
+      setTyped(next)
+      if (next.length >= chars.length) {
+        window.setTimeout(() => {
+          setEndAt(t)
+          finishRef.current?.(computeStats(chars, next, start, t, keystrokes.current, correctTimes.current))
+        }, 0)
+      }
+    }
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Enter' || e.key === 'Space') {
+        playKeyReleaseSound()
+      }
     }
     const block = (e: Event) => e.preventDefault()
     window.addEventListener('keydown', onKey)
+    window.addEventListener('keyup', onKeyUp)
     window.addEventListener('paste', block)
     window.addEventListener('drop', block)
     return () => {
       window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('paste', block)
       window.removeEventListener('drop', block)
     }

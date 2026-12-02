@@ -29,11 +29,27 @@ export async function updateSupabaseSession(request: NextRequest) {
   const path = request.nextUrl.pathname
   const isAdmin = path === '/admin' || path.startsWith('/admin/')
   const isAuth = path === '/login' || path === '/register'
+  const opponent = request.nextUrl.searchParams.get('opponent')?.toLowerCase()
+  const isHumanDuel = path === '/play/duel' && Boolean(opponent && opponent !== 'bot')
+  const isAccountOnly =
+    path === '/play/rooms' ||
+    path.startsWith('/play/rooms/') ||
+    path === '/play/battle-royale' ||
+    isHumanDuel
+
+  if (isAccountOnly && !user) {
+    const redirect = request.nextUrl.clone()
+    redirect.pathname = '/login'
+    redirect.search = ''
+    redirect.searchParams.set('next', `${path}${request.nextUrl.search}`)
+    return NextResponse.redirect(redirect)
+  }
 
   if (isAdmin) {
     if (!user) {
       const redirect = request.nextUrl.clone()
       redirect.pathname = '/login'
+      redirect.search = ''
       redirect.searchParams.set('next', `${path}${request.nextUrl.search}`)
       return NextResponse.redirect(redirect)
     }

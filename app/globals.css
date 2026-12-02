@@ -368,3 +368,45 @@ body {
     display: none;
   }
 }
+
+/* Daily reward celebration ------------------------------------------------ */
+
+@keyframes reward-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.94);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.reward-pop {
+  animation: reward-pop 0.42s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+
+@keyframes reward-spark {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+.reward-spark {
+  animation: reward-spark 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reward-pop,
+  .reward-spark {
+    animation: none;
+  }
+}

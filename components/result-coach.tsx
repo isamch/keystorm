@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { animate, AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { CalendarDays, Check, ChevronDown, Copy, RotateCcw, Swords, Target } from 'lucide-react'
@@ -12,7 +12,6 @@ import { DrillModal } from '@/components/DrillModal'
 import { ShareCard } from '@/components/ShareCard'
 import { useLastRun } from '@/app/providers'
 import { GAUNTLET, ME, OPPONENTS, SAMPLE_DAILY_RUN } from '@/lib/mock-data'
-import { awardRun, type RewardResult } from '@/lib/wallet'
 import type { Opponent, RunStats } from '@/lib/types'
 
 type Props = {
@@ -25,27 +24,11 @@ export function ResultCoach({ guest = false }: Props) {
   const [coachOpen, setCoachOpen] = useState(true)
   const [drillOpen, setDrillOpen] = useState(false)
   const [copied, setCopied] = useState(false)
-  const [reward, setReward] = useState<RewardResult | null>(null)
-  const claimedRun = useRef<string | null>(null)
+  const reward = last?.reward
 
   useEffect(() => {
     if (window.matchMedia('(max-width: 640px)').matches) setCoachOpen(false)
   }, [])
-
-  useEffect(() => {
-    if (guest || !last?.runId || claimedRun.current === last.runId) return
-    claimedRun.current = last.runId
-    const mode = last.mode === 'duel' ? 'duel' : 'daily'
-    let active = true
-    awardRun(last.runId, mode)
-      .then((result) => {
-        if (active && result.awarded) setReward(result)
-      })
-      .catch(() => {})
-    return () => {
-      active = false
-    }
-  }, [guest, last?.runId, last?.mode])
 
   if (!ready) {
     return <div className="h-screen bg-ink" />

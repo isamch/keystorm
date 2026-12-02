@@ -1,21 +1,16 @@
 'use client'
 
 import { DEFAULT_SETTINGS, loadSettings } from '@/lib/game'
+import { calculateDailyReward } from '@/lib/rewards'
 import { DEMO_WALLET } from '@/lib/mock-data'
 import { SESSION_EVENT, loadSession, saveSession } from '@/lib/session'
 import { getSupabaseBrowserClient } from '@/lib/supabase/client'
 import { isSupabaseConfigured } from '@/lib/supabase/config'
-import type { Wallet } from '@/lib/types'
+import type { RunReward, Wallet } from '@/lib/types'
 
 export type RunRewardMode = 'daily' | 'duel'
 
-export type RewardResult = {
-  awarded: boolean
-  sparks: number
-  diamonds: number
-  wallet?: Wallet
-  error?: string
-}
+export type RewardResult = RunReward
 
 const LOCAL_CLAIM_KEY = 'keystorm:wallet-runs:v1'
 
@@ -26,12 +21,18 @@ type SupabaseReward = {
   wallet?: Partial<Wallet>
 }
 
-export async function awardRun(runId: string, mode: RunRewardMode): Promise<RewardResult> {
+export async function awardRun(
+  runId: string,
+  mode: RunRewardMode,
+  stats?: { wpm: number; accuracy: number },
+): Promise<RewardResult> {
   if (isSupabaseConfigured()) {
     const supabase = getSupabaseBrowserClient()
     const { data, error } = await supabase.rpc('award_run', {
       p_run_id: runId,
       p_mode: mode,
+      p_wpm: Math.max(0, Math.round(stats?.wpm ?? 0)),
+      p_accuracy: Math.max(0, Math.min(100, Number((stats?.accuracy ?? 0).toFixed(2)))),
     })
 
     if (error) {
@@ -64,10 +65,12 @@ export async function awardRun(runId: string, mode: RunRewardMode): Promise<Rewa
   const settings = loadSettings()
   const reward =
     mode === 'daily'
-      ? {
-          sparks: settings.sparksPerRace ?? DEFAULT_SETTINGS.sparksPerRace,
-          diamonds: settings.dailyDiamonds ?? DEFAULT_SETTINGS.dailyDiamonds,
-        }
+      ? calculateDailyReward(
+          stats?.wpm ?? 0,
+          stats?.accuracy ?? 0,
+          settings.sparksPerRace ?? DEFAULT_SETTINGS.sparksPerRace,
+          settings.dailyDiamonds ?? DEFAULT_SETTINGS.dailyDiamonds,
+        )
       : { sparks: settings.sparksPerRace ?? DEFAULT_SETTINGS.sparksPerRace, diamonds: 0 }
 
   const wallet = {

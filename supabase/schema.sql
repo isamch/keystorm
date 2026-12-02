@@ -71,6 +71,9 @@ alter table public.profiles
 alter table public.profiles
   add column if not exists sparks integer not null default 0 check (sparks >= 0);
 
+alter table public.profiles
+  add column if not exists country text not null default 'MA';
+
 create table if not exists public.wallet_transactions (
   id bigint generated always as identity primary key,
   user_id uuid not null references public.profiles(id) on delete cascade,
@@ -105,7 +108,14 @@ create policy "Rewards are viewable by everyone"
   on public.run_rewards for select
   using (true);
 
-create or replace function public.award_run(p_run_id uuid, p_mode text)
+drop function if exists public.award_run(uuid, text);
+
+create or replace function public.award_run(
+  p_run_id uuid,
+  p_mode text,
+  p_wpm integer default 0,
+  p_accuracy numeric default 0
+)
 returns jsonb
 language plpgsql
 security definer set search_path = public
@@ -128,6 +138,21 @@ begin
 
   if not found then
     raise exception 'Invalid run mode';
+  end if;
+
+  if p_mode = 'daily' then
+    v_sparks := v_sparks
+      + (greatest(0, least(coalesce(p_wpm, 0), 200)) / 25)
+      + floor(greatest(0, least(coalesce(p_accuracy, 0), 100)) / 20)::int;
+
+    v_diamonds := least(
+      v_diamonds,
+      greatest(
+        0,
+        floor((greatest(coalesce(p_wpm, 0), 0) - 20) / 20.0)
+        + floor((greatest(coalesce(p_accuracy, 0), 0) - 85) / 5.0)
+      )::int
+    );
   end if;
 
   insert into public.wallet_transactions (user_id, run_id, mode, sparks, diamonds)
@@ -160,9 +185,153 @@ begin
 end;
 $$;
 
-revoke all on function public.award_run(uuid, text) from public;
-grant execute on function public.award_run(uuid, text) to authenticated;
+revoke all on function public.award_run(uuid, text, integer, numeric) from public;
+grant execute on function public.award_run(uuid, text, integer, numeric) to authenticated;
+
+create or replace function public.set_run_rewards(p_sparks integer, p_daily_diamonds integer)
+returns jsonb
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_role public.user_role;
+begin
+  select role into v_role from public.profiles where id = auth.uid();
+
+  if v_role is null or v_role not in ('owner', 'admin') then
+    raise exception 'Admin access required';
+  end if;
+
+  if p_sparks < 0 or p_sparks > 100 or p_daily_diamonds < 0 or p_daily_diamonds > 20 then
+    raise exception 'Reward values are out of range';
+  end if;
+
+  insert into public.run_rewards (mode, sparks, diamonds)
+  values ('daily', p_sparks, p_daily_diamonds), ('duel', p_sparks, 0)
+  on conflict (mode) do update
+    set sparks = excluded.sparks,
+        diamonds = excluded.diamonds;
+
+  return jsonb_build_object(
+    'sparks', p_sparks,
+    'dailyDiamonds', p_daily_diamonds
+  );
+end;
+$$;
+
+revoke all on function public.set_run_rewards(integer, integer) from public;
+grant execute on function public.set_run_rewards(integer, integer) to authenticated;
+grant select on public.run_rewards to anon, authenticated;
+
+create table if not exists public.runs (
+  id uuid primary key default gen_random_uuid(),
+  run_id uuid not null,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  mode text not null check (mode in ('daily', 'duel')),
+  wpm integer not null check (wpm >= 0 and wpm <= 400),
+  net_cpm integer not null default 0 check (net_cpm >= 0),
+  raw_cpm integer not null default 0 check (raw_cpm >= 0),
+  accuracy numeric(5, 2) not null default 0 check (accuracy >= 0 and accuracy <= 100),
+  consistency integer not null default 0 check (consistency >= 0 and consistency <= 100),
+  seconds integer not null default 0 check (seconds >= 0),
+  outcome text check (outcome in ('win', 'loss')),
+  opponent text,
+  rating_delta integer not null default 0,
+  created_at timestamptz not null default now(),
+  unique (user_id, run_id)
+);
+
+alter table public.runs enable row level security;
+
+drop policy if exists "Runs are viewable by everyone" on public.runs;
+create policy "Runs are viewable by everyone"
+  on public.runs for select
+  using (true);
+
+grant select on public.runs to anon, authenticated;
+
+create or replace function public.submit_run(
+  p_run_id uuid,
+  p_mode text,
+  p_wpm integer,
+  p_net_cpm integer,
+  p_raw_cpm integer,
+  p_accuracy numeric,
+  p_consistency integer,
+  p_seconds integer,
+  p_outcome text default null,
+  p_opponent text default null,
+  p_rated boolean default false
+)
+returns jsonb
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  v_user uuid := auth.uid();
+  v_saved boolean := false;
+  v_delta integer := 0;
+begin
+  if v_user is null then
+    raise exception 'Not authenticated';
+  end if;
+
+  if p_mode not in ('daily', 'duel') then
+    raise exception 'Invalid run mode';
+  end if;
+
+  if p_wpm < 0 or p_wpm > 400 or p_accuracy < 0 or p_accuracy > 100 or p_seconds <= 0 then
+    raise exception 'Invalid run stats';
+  end if;
+
+  if p_outcome is not null and p_outcome not in ('win', 'loss') then
+    raise exception 'Invalid outcome';
+  end if;
+
+  if p_rated and p_mode = 'duel' and p_outcome is not null then
+    v_delta := case when p_outcome = 'win' then 14 else -11 end;
+  end if;
+
+  insert into public.runs (
+    run_id, user_id, mode, wpm, net_cpm, raw_cpm, accuracy, consistency, seconds, outcome, opponent, rating_delta
+  )
+  values (
+    p_run_id, v_user, p_mode, p_wpm, p_net_cpm, p_raw_cpm, p_accuracy, p_consistency, p_seconds, p_outcome, p_opponent, v_delta
+  )
+  on conflict (user_id, run_id) do nothing;
+
+  v_saved := found;
+
+  return jsonb_build_object('saved', v_saved, 'ratingDelta', v_delta);
+end;
+$$;
+
+revoke all on function public.submit_run(uuid, text, integer, integer, integer, numeric, integer, integer, text, text, boolean) from public;
+grant execute on function public.submit_run(uuid, text, integer, integer, integer, numeric, integer, integer, text, text, boolean) to authenticated;
+
+create or replace view public.player_leaderboard as
+select
+  p.id,
+  p.handle,
+  p.display_name,
+  p.country,
+  p.created_at,
+  (1000 + coalesce(sum(r.rating_delta), 0))::int as rating,
+  coalesce(max(r.wpm), 0)::int as best_wpm,
+  coalesce(round(percentile_cont(0.5) within group (order by r.wpm))::int, 0) as median_wpm,
+  coalesce(round(avg(r.accuracy), 1), 0) as accuracy,
+  count(r.id)::int as races,
+  count(r.id) filter (where r.outcome = 'win')::int as wins,
+  count(r.id) filter (where r.outcome = 'loss')::int as losses,
+  max(r.created_at) as last_run_at
+from public.profiles p
+left join public.runs r on r.user_id = p.id
+group by p.id, p.handle, p.display_name, p.country, p.created_at;
+
+grant select on public.player_leaderboard to anon, authenticated;
 
 create index if not exists profiles_role_idx on public.profiles(role);
 create index if not exists profiles_handle_idx on public.profiles(handle);
 create index if not exists wallet_transactions_user_idx on public.wallet_transactions(user_id, created_at desc);
+create index if not exists runs_user_created_idx on public.runs(user_id, created_at desc);
+create index if not exists runs_rating_idx on public.runs(mode, rating_delta);

@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 
+import { GlobalSoundLayer } from '@/components/GlobalSoundLayer'
 import type { LastRun } from '@/lib/types'
 
 type RunContextValue = {
@@ -41,7 +42,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
     } catch {}
   }, [])
 
-  return <RunContext.Provider value={{ last, ready, setLast, clear }}>{children}</RunContext.Provider>
+  return (
+    <RunContext.Provider value={{ last, ready, setLast, clear }}>
+      {children}
+      <GlobalSoundLayer />
+    </RunContext.Provider>
+  )
 }
 
 export function useLastRun() {

@@ -1,13 +1,15 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { ArrowRight, Menu, ShieldCheck, X } from 'lucide-react'
+import { ArrowRight, LogOut, Menu, ShieldCheck, UserRound, Volume2, VolumeX, X } from 'lucide-react'
 
 import { CurrencyBadge } from '@/components/economy/currency'
 import { DEMO_WALLET, ME } from '@/lib/mock-data'
 import { clearSession, useGuestName, useSession } from '@/lib/session'
+import { playKeySound } from '@/lib/sound'
+import { useUserSettings } from '@/lib/user-settings'
 import { isSupabaseConfigured } from '@/lib/supabase/config'
 import { getSupabaseBrowserClient } from '@/lib/supabase/client'
 import type { NavKey } from '@/lib/types'
@@ -28,7 +30,11 @@ export function TopBar({ quiet = false, guest = false }: Props) {
   const pathname = usePathname()
   const { session } = useSession()
   const { name: guestName } = useGuestName()
+  const { settings: prefs, update: updatePrefs } = useUserSettings()
   const [open, setOpen] = useState(false)
+  const [accountOpen, setAccountOpen] = useState(false)
+  const soundOn = prefs.soundEnabled
+  const accountRef = useRef<HTMLDivElement>(null)
   const signedIn = Boolean(session) && !guest
   const wallet = session?.wallet ?? DEMO_WALLET
   const isAdmin = signedIn && (session?.role === 'owner' || session?.role === 'admin')
@@ -36,16 +42,45 @@ export function TopBar({ quiet = false, guest = false }: Props) {
 
   useEffect(() => {
     setOpen(false)
+    setAccountOpen(false)
   }, [pathname])
 
+
   useEffect(() => {
-    if (!open) return
-    const close = () => setOpen(false)
+    if (!open && !accountOpen) return
+    const close = () => {
+      setOpen(false)
+      setAccountOpen(false)
+    }
     window.addEventListener('resize', close)
     return () => window.removeEventListener('resize', close)
-  }, [open])
+  }, [open, accountOpen])
+
+  useEffect(() => {
+    if (!accountOpen) return
+    const closeOnOutside = (event: MouseEvent) => {
+      if (!accountRef.current?.contains(event.target as Node)) setAccountOpen(false)
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setAccountOpen(false)
+    }
+    document.addEventListener('mousedown', closeOnOutside)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('mousedown', closeOnOutside)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [accountOpen])
 
   const next = encodeURIComponent(pathname)
+  const logOut = async () => {
+    if (isSupabaseConfigured()) {
+      await getSupabaseBrowserClient().auth.signOut()
+    }
+    clearSession()
+    setAccountOpen(false)
+    setOpen(false)
+  }
 
   return (
     <header
@@ -79,17 +114,21 @@ export function TopBar({ quiet = false, guest = false }: Props) {
         <div className="ml-auto flex items-center gap-2">
           {!isAuthPage && (
             <>
+              <button
+                type="button"
+                onClick={() => {
+                  const nextSound = !soundOn
+                  updatePrefs({ soundEnabled: nextSound })
+                  if (nextSound) playKeySound('key')
+                }}
+                aria-label={soundOn ? 'Mute sounds' : 'Enable sounds'}
+                title={soundOn ? 'Mute sounds' : 'Enable sounds'}
+                className="grid h-9 w-9 place-items-center rounded-lg border border-line text-mute transition-colors hover:text-fg"
+              >
+                {soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+              </button>
               {signedIn ? (
                 <>
-                  {isAdmin && (
-                    <Link
-                      href="/admin"
-                      className="hidden h-8 items-center gap-1.5 rounded-lg border border-warm/30 bg-warm/[0.06] px-2.5 text-xs font-semibold text-warm transition-colors hover:bg-warm/10 sm:inline-flex"
-                    >
-                      <ShieldCheck className="h-3.5 w-3.5" />
-                      Admin
-                    </Link>
-                  )}
                   <div className="hidden items-center gap-1.5 lg:flex" aria-label="Your wallet">
                     <CurrencyBadge kind="diamonds" value={wallet.diamonds} />
                     <CurrencyBadge kind="sparks" value={wallet.sparks} />
@@ -100,13 +139,63 @@ export function TopBar({ quiet = false, guest = false }: Props) {
                   >
                     <span className="text-fg">{ME.rating}</span> RP
                   </span>
-                  <Link
-                    href={`/profile/${session?.handle ?? 'isam'}`}
-                    className="grid h-8 w-8 place-items-center rounded-full bg-warm text-[10px] font-bold text-warm-ink"
-                    aria-label="Your profile"
-                  >
-                    {initials(session?.name ?? 'Player')}
-                  </Link>
+                  <div className="relative" ref={accountRef}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpen(false)
+                        setAccountOpen((value) => !value)
+                      }}
+                      className="grid h-8 w-8 place-items-center rounded-full bg-warm text-[10px] font-bold text-warm-ink transition-transform active:scale-95"
+                      aria-label="Account menu"
+                      aria-haspopup="menu"
+                      aria-expanded={accountOpen}
+                    >
+                      {initials(session?.name ?? 'Player')}
+                    </button>
+
+                    {accountOpen && (
+                      <div
+                        role="menu"
+                        aria-label="Account menu"
+                        className="absolute right-0 top-10 z-50 w-52 overflow-hidden rounded-xl border border-line bg-ink/95 p-1.5 shadow-2xl shadow-black/40 backdrop-blur-xl"
+                      >
+                        <div className="border-b border-line px-3 py-2.5">
+                          <p className="truncate text-sm font-semibold text-fg">{session?.name ?? 'Player'}</p>
+                          <p className="truncate text-[11px] text-mute">@{session?.handle ?? 'player'}</p>
+                        </div>
+                        <Link
+                          href={`/profile/${session?.handle ?? 'isam'}`}
+                          role="menuitem"
+                          onClick={() => setAccountOpen(false)}
+                          className="mt-1 flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-dim transition-colors hover:bg-raise hover:text-fg"
+                        >
+                          <UserRound className="h-4 w-4" />
+                          Profile
+                        </Link>
+                        {isAdmin && (
+                          <Link
+                            href="/admin"
+                            role="menuitem"
+                            onClick={() => setAccountOpen(false)}
+                            className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-warm transition-colors hover:bg-warm/10"
+                          >
+                            <ShieldCheck className="h-4 w-4" />
+                            Admin console
+                          </Link>
+                        )}
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => void logOut()}
+                          className="mt-1 flex w-full items-center gap-2.5 rounded-lg border-t border-line px-3 py-2 text-left text-sm font-medium text-mute transition-colors hover:bg-raise hover:text-fg"
+                        >
+                          <LogOut className="h-4 w-4" />
+                          Log out
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </>
               ) : (
                 <>
@@ -129,7 +218,10 @@ export function TopBar({ quiet = false, guest = false }: Props) {
           )}
           <button
             type="button"
-            onClick={() => setOpen((value) => !value)}
+            onClick={() => {
+              setAccountOpen(false)
+              setOpen((value) => !value)
+            }}
             aria-label={open ? 'Close menu' : 'Open menu'}
             aria-expanded={open}
             className="grid h-9 w-9 place-items-center rounded-lg border border-line text-mute transition-colors hover:text-fg md:hidden"
@@ -186,13 +278,7 @@ export function TopBar({ quiet = false, guest = false }: Props) {
                     </Link>
                     <button
                       type="button"
-                      onClick={async () => {
-                        if (isSupabaseConfigured()) {
-                          await getSupabaseBrowserClient().auth.signOut()
-                        }
-                        clearSession()
-                        setOpen(false)
-                      }}
+                      onClick={() => void logOut()}
                       className="rounded-lg border border-line px-3 py-2.5 text-center text-sm font-semibold text-mute hover:text-fg"
                     >
                       Log out

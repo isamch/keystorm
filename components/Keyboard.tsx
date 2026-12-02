@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 
+import { useUserSettings } from '@/lib/user-settings'
+
 type DetectedLayout = 'qwerty' | 'azerty' | 'qwertz'
 type KeyboardLayout = DetectedLayout | 'arabic'
 
@@ -29,6 +31,7 @@ export function Keyboard({ next, layout = 'auto', dimmed = false }: Props) {
   const nextRef = useRef(next)
   nextRef.current = next
   const reduce = useReducedMotion()
+  const { settings } = useUserSettings()
   const detected = useDetectedLayout()
   const effective: KeyboardLayout = layout === 'auto' ? detected.layout : layout
 
@@ -54,6 +57,8 @@ export function Keyboard({ next, layout = 'auto', dimmed = false }: Props) {
       window.removeEventListener('blur', clear)
     }
   }, [])
+
+  if (!settings.showKeyboard) return null
 
   const target = next !== undefined ? keyFor(next, effective, detected.map) : null
   const shiftCode = target?.shift ? (LEFT_HAND.has(target.code) ? 'ShiftRight' : 'ShiftLeft') : null

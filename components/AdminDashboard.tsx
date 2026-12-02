@@ -54,6 +54,7 @@ import {
 } from '@/lib/admin-users'
 import { ADMIN_NAV, SETTINGS_SECTIONS, adminTabFromPath, settingsSectionFromPath, type AdminTab, type SettingsSection } from '@/lib/admin-nav'
 import { BLOG_POSTS } from '@/lib/blog'
+import { fetchRunRewards, saveRunRewards } from '@/lib/rewards'
 import { type SessionUser, useSession } from '@/lib/session'
 import {
   CATEGORY_LABELS,
@@ -140,6 +141,24 @@ export function AdminDashboard() {
   }, [])
 
   useEffect(() => {
+    let active = true
+    fetchRunRewards()
+      .then((rewards) => {
+        if (!active || !rewards || loadSettingsDraft()) return
+        setFormState((current) => ({
+          ...current,
+          sparksPerRace: rewards.sparks,
+          dailyDiamonds: rewards.dailyDiamonds,
+        }))
+        update({ sparksPerRace: rewards.sparks, dailyDiamonds: rewards.dailyDiamonds })
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [update])
+
+  useEffect(() => {
     setLogs(loadAdminLog())
     setUsers(loadUsers())
     setUserLog(loadUserLog())
@@ -155,7 +174,7 @@ export function AdminDashboard() {
   const copy = ADMIN_NAV.find((item) => item.id === tab) ?? ADMIN_NAV[0]
   const sectionCopy = SETTINGS_SECTIONS.find((item) => item.id === settingsSection) ?? SETTINGS_SECTIONS[0]
 
-  const save = () => {
+  const save = async () => {
     const errors = validate(form)
     if (errors.length) {
       setError(errors[0])
@@ -168,17 +187,31 @@ export function AdminDashboard() {
     setDraft(false)
     setLogs(logAdminChange(before, form))
     setError(null)
-    setNotice('Settings saved. New sessions will use these defaults.')
+
+    const sync = await saveRunRewards(form.sparksPerRace, form.dailyDiamonds)
+    if (sync.error) {
+      setError(`Saved locally, but reward sync failed: ${sync.error}`)
+      setNotice(null)
+      return
+    }
+    setNotice(sync.saved ? 'Settings saved. Rewards are live.' : 'Settings saved. New sessions will use these defaults.')
   }
 
-  const resetAll = () => {
+  const resetAll = async () => {
     reset()
     clearSettingsDraft()
     setDraft(false)
     setFormState(DEFAULT_SETTINGS)
     setLogs(logAdminChange(settings, DEFAULT_SETTINGS))
     setError(null)
-    setNotice('Defaults restored.')
+
+    const sync = await saveRunRewards(DEFAULT_SETTINGS.sparksPerRace, DEFAULT_SETTINGS.dailyDiamonds)
+    if (sync.error) {
+      setError(`Defaults restored locally, but reward sync failed: ${sync.error}`)
+      setNotice(null)
+      return
+    }
+    setNotice(sync.saved ? 'Defaults restored. Rewards reset.' : 'Defaults restored.')
   }
 
   const changeRole = (user: AdminUser, role: UserRole) => {

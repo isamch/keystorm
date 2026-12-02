@@ -1,0 +1,15 @@
+Keyboard press and release
+  Source: TypersGuild Alpaca Switch sound pack
+  URL: https://typersguild.com/mechanical-key-sounds
+  Files: Alpaca Switch press variants, space, backspace and release samples
+  Modified: converted to 48 kHz stereo WAV and peak-normalized for browser playback.
+  Wrong-key sound: derived from the Alpaca release sample (pitch-shifted and layered).
+
+Finish and reward sounds
+  Source: Material Product Sounds
+  Author: Google
+  License: CC BY 4.0
+  URL: https://m2.material.io/design/sound/sound-resources.html
+  Modified: trimmed, converted to 48 kHz stereo WAV, peak-normalized.
+
+Interface click sounds were removed.
