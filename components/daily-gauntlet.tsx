@@ -328,7 +328,14 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
       </main>
 
       {result && echoOpen && (
-        <RunEcho chars={engine.chars} typed={engine.typed} dir={meta.dir} title="What you typed" onClose={() => setEchoOpen(false)} />
+        <RunEcho
+          chars={engine.chars}
+          typed={engine.typed}
+          dir={meta.dir}
+          title="Gauntlet complete!"
+          summary={`${result.wpm} WPM · ${result.accuracy.toFixed(1)}% accuracy`}
+          onClose={() => setEchoOpen(false)}
+        />
       )}
 
       {rewardOpen && reward?.awarded && (
