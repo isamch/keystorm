@@ -313,8 +313,6 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
 
             {phase === 'done' && echoOpen && (
               <RunEcho
-                chars={engine.chars}
-                typed={engine.typed}
                 title={outcome === 'win' ? 'Victory!' : 'Race finished'}
                 summary={`${engine.live.wpm} WPM · ${engine.live.accuracy.toFixed(1)}% accuracy`}
                 onClose={() => setEchoOpen(false)}

@@ -538,9 +538,6 @@ export function FreePlay() {
 
               {result && echoOpen && (
                 <RunEcho
-                  chars={engine.chars}
-                  typed={engine.typed}
-                  dir={dir}
                   title="Run complete!"
                   summary={`${result.wpm} WPM · ${result.accuracy.toFixed(1)}% accuracy`}
                   onClose={() => setEchoOpen(false)}

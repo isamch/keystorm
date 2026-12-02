@@ -1,13 +1,8 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { motion } from 'framer-motion'
 
 type Props = {
-  /** The race text that was shown. */
-  chars: string[]
-  /** What the player actually typed, key by key. */
-  typed: string[]
-  dir?: 'ltr' | 'rtl'
   /** Congratulation line, e.g. "Run complete!" */
   title?: string
   /** Small stat summary shown under the title. */
@@ -16,11 +11,10 @@ type Props = {
 }
 
 /**
- * A centered congratulation modal that also replays exactly what the player typed.
- * Correct keys are bright, wrong keys are marked in red, skipped keys are left warm.
+ * A centered congratulation modal shown when a run finishes.
  * Dismissed with the OK button, Enter, Esc or a backdrop click.
  */
-export function RunEcho({ chars, typed, dir = 'ltr', title = 'Run complete!', summary, onClose }: Props) {
+export function RunEcho({ title = 'Run complete!', summary, onClose }: Props) {
   const [closing, setClosing] = useState(false)
   const okRef = useRef<HTMLButtonElement>(null)
 
@@ -47,7 +41,7 @@ export function RunEcho({ chars, typed, dir = 'ltr', title = 'Run complete!', su
       initial={{ opacity: 0 }}
       animate={{ opacity: closing ? 0 : 1 }}
       transition={{ duration: 0.18 }}
-      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-ink/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-ink/20 p-4"
       onClick={close}
     >
       <motion.div
@@ -72,47 +66,6 @@ export function RunEcho({ chars, typed, dir = 'ltr', title = 'Run complete!', su
             {title}
           </h2>
           {summary && <p className="mt-1.5 text-sm text-mute">{summary}</p>}
-
-          <div className="mt-5 overflow-hidden rounded-2xl border border-line bg-ink/40 text-left">
-            <p className="border-b border-line px-4 py-2 text-[10px] font-bold uppercase tracking-[0.18em] text-warm">
-              What you typed
-            </p>
-            <div
-              dir={dir}
-              className={`max-h-[34vh] overflow-y-auto whitespace-pre-wrap break-normal px-4 py-3 font-mono text-sm leading-[1.8] ${
-                dir === 'rtl' ? 'font-arabic' : ''
-              }`}
-            >
-              {typed.map((t, i) => {
-                const c = chars[i]
-                const right = c !== undefined && t === c
-                const space = t === ' '
-                return (
-                  <Fragment key={i}>
-                    <span
-                      className={
-                        right
-                          ? 'text-fg'
-                          : c === undefined
-                            ? 'text-warm underline decoration-err/70 decoration-2 underline-offset-2'
-                            : 'text-err underline decoration-err/70 decoration-2 underline-offset-2'
-                      }
-                    >
-                      {space ? '·' : t}
-                    </span>
-                  </Fragment>
-                )
-              })}
-            </div>
-            <div className="flex items-center gap-4 border-t border-line px-4 py-2 text-[11px] text-mute">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-fg" /> correct
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-err" /> wrong
-              </span>
-            </div>
-          </div>
 
           <button
             ref={okRef}
