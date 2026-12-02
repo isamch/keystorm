@@ -130,7 +130,7 @@ export function TypingText({
         <span
           key={i}
           ref={isCaret ? caretRef : i === chars.length - 1 ? lastRef : undefined}
-          className={`relative inline-block h-[1em] w-0 align-baseline ${cls} ${ghostHere ? 'bg-cold/20' : ''}`}
+          className={`relative inline-block h-[1lh] w-0 ${cls} ${ghostHere ? 'bg-cold/20' : ''}`}
         >
           {'\u200B'}
           {wrong && (
@@ -141,7 +141,7 @@ export function TypingText({
           {isCaret && (
             <span
               aria-hidden
-              className={`absolute inset-y-0 start-0 w-0.5 bg-warm ${started ? '' : 'caret-idle'}`}
+              className={`absolute start-0 top-1/2 h-[1.15em] w-0.5 -translate-y-1/2 rounded-full bg-warm ${started ? '' : 'caret-idle'}`}
             />
           )}
         </span>
