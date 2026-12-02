@@ -41,7 +41,7 @@ export function RunEcho({ title = 'Run complete!', summary, onClose }: Props) {
       initial={{ opacity: 0 }}
       animate={{ opacity: closing ? 0 : 1 }}
       transition={{ duration: 0.18 }}
-      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-ink/20 p-4"
+      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-[radial-gradient(60%_60%_at_50%_45%,rgba(255,176,32,0.28),rgba(11,12,14,0.4)_70%)] p-4"
       onClick={close}
     >
       <motion.div
@@ -52,7 +52,7 @@ export function RunEcho({ title = 'Run complete!', summary, onClose }: Props) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="run-echo-title"
-        className="relative my-auto w-full max-w-lg overflow-hidden rounded-3xl border border-warm/30 bg-panel text-center shadow-[0_30px_90px_-30px_rgba(0,0,0,0.8)]"
+        className="relative my-auto w-full max-w-lg overflow-hidden rounded-3xl border border-warm/40 bg-panel text-center shadow-[0_0_60px_-6px_rgba(255,176,32,0.45),0_30px_90px_-30px_rgba(0,0,0,0.75)]"
       >
         <div className="pointer-events-none absolute -left-16 -top-20 h-56 w-56 rounded-full bg-warm/20 blur-3xl" />
         <div className="pointer-events-none absolute -right-20 top-1/3 h-52 w-52 rounded-full bg-ok/10 blur-3xl" />
