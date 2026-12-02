@@ -7,8 +7,7 @@ import { ArrowLeft, Check, Copy, Crown, Globe2, Lock, LogOut, Play, UserPlus } f
 
 import { AccountGate } from '@/components/auth/account-gate'
 import { AppFrame } from '@/components/AppFrame'
-import { Keyboard } from '@/components/Keyboard'
-import { TypingText } from '@/components/TypingText'
+import { TypingStage } from '@/components/play/TypingStage'
 import { useTyping } from '@/hooks/use-typing'
 import { ME } from '@/lib/mock-data'
 import { useSession } from '@/lib/session'
@@ -401,7 +400,7 @@ function RoomRace({ room }: { room: Room }) {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-5 py-8 sm:px-8 sm:py-10">
+    <main className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col px-5 py-8 sm:px-8 sm:py-10">
       <div className="flex items-center justify-between gap-3 border-b border-line pb-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-warm">Room #{room.roomCode}</p>
@@ -422,16 +421,17 @@ function RoomRace({ room }: { room: Room }) {
         />
       ) : (
         <>
-          <div className="mt-5 flex items-end justify-between border-b border-line pb-4">
+          <div className="mt-5 flex shrink-0 items-end justify-between border-b border-line pb-4">
             <span className="text-sm text-mute">Type the text. Points are net CPM.</span>
             <span className="tabular font-mono text-3xl font-bold text-warm">{engine.live.wpm} <span className="text-sm text-mute">WPM</span></span>
           </div>
-          <div className="mt-6">
-            <TypingText chars={engine.chars} typed={engine.typed} started={engine.started} />
-          </div>
-          <div className="mt-7">
-            <Keyboard next={engine.chars[engine.index]} />
-          </div>
+          <TypingStage
+            className="mt-6"
+            chars={engine.chars}
+            typed={engine.typed}
+            started={engine.started}
+            next={engine.chars[engine.index]}
+          />
         </>
       )}
     </main>

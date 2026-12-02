@@ -3,7 +3,23 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { ArrowRight, LogOut, Menu, ShieldCheck, UserRound, Volume2, VolumeX, X } from 'lucide-react'
+import {
+  ArrowRight,
+  CalendarDays,
+  ChevronDown,
+  DoorOpen,
+  Keyboard,
+  LayoutGrid,
+  LogOut,
+  Menu,
+  ShieldCheck,
+  Swords,
+  Trophy,
+  UserRound,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react'
 
 import { CurrencyBadge } from '@/components/economy/currency'
 import { DEMO_WALLET, ME } from '@/lib/mock-data'
@@ -20,6 +36,55 @@ const NAV = [
   { label: 'Blog', href: '/blog', match: '/blog' },
 ]
 
+type PlayMode = {
+  label: string
+  href: string
+  description: string
+  icon: typeof LayoutGrid
+  requiresAuth?: boolean
+}
+
+const PLAY_MODES: PlayMode[] = [
+  {
+    label: 'Arena hub',
+    href: '/play',
+    description: 'All modes and the featured arena',
+    icon: LayoutGrid,
+  },
+  {
+    label: 'Battle Royale',
+    href: '/play/battle-royale',
+    description: 'Survive the elimination rounds',
+    icon: Trophy,
+    requiresAuth: true,
+  },
+  {
+    label: 'Duel',
+    href: '/play/duel',
+    description: 'Fast head-to-head race',
+    icon: Swords,
+  },
+  {
+    label: 'Daily',
+    href: '/play/daily',
+    description: 'One text, three attempts',
+    icon: CalendarDays,
+  },
+  {
+    label: 'Rooms',
+    href: '/play/rooms',
+    description: 'Private rooms with friends',
+    icon: DoorOpen,
+    requiresAuth: true,
+  },
+  {
+    label: 'Free Play',
+    href: '/play/free-play',
+    description: 'Practise solo or race the bot',
+    icon: Keyboard,
+  },
+]
+
 type Props = {
   active?: NavKey
   quiet?: boolean
@@ -33,28 +98,35 @@ export function TopBar({ quiet = false, guest = false }: Props) {
   const { settings: prefs, update: updatePrefs } = useUserSettings()
   const [open, setOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
+  const [playOpen, setPlayOpen] = useState(false)
   const soundOn = prefs.soundEnabled
   const accountRef = useRef<HTMLDivElement>(null)
   const signedIn = Boolean(session) && !guest
   const wallet = session?.wallet ?? DEMO_WALLET
   const isAdmin = signedIn && (session?.role === 'owner' || session?.role === 'admin')
   const isAuthPage = pathname === '/login' || pathname === '/register'
+  const playModes = PLAY_MODES.map((mode) => ({
+    ...mode,
+    href: mode.requiresAuth && !signedIn ? `/login?next=${encodeURIComponent(mode.href)}` : mode.href,
+  }))
 
   useEffect(() => {
     setOpen(false)
     setAccountOpen(false)
+    setPlayOpen(false)
   }, [pathname])
 
 
   useEffect(() => {
-    if (!open && !accountOpen) return
+    if (!open && !accountOpen && !playOpen) return
     const close = () => {
       setOpen(false)
       setAccountOpen(false)
+      setPlayOpen(false)
     }
     window.addEventListener('resize', close)
     return () => window.removeEventListener('resize', close)
-  }, [open, accountOpen])
+  }, [open, accountOpen, playOpen])
 
   useEffect(() => {
     if (!accountOpen) return
@@ -72,6 +144,15 @@ export function TopBar({ quiet = false, guest = false }: Props) {
     }
   }, [accountOpen])
 
+  useEffect(() => {
+    if (!playOpen) return
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPlayOpen(false)
+    }
+    document.addEventListener('keydown', closeOnEscape)
+    return () => document.removeEventListener('keydown', closeOnEscape)
+  }, [playOpen])
+
   const next = encodeURIComponent(pathname)
   const logOut = async () => {
     if (isSupabaseConfigured()) {
@@ -79,6 +160,7 @@ export function TopBar({ quiet = false, guest = false }: Props) {
     }
     clearSession()
     setAccountOpen(false)
+    setPlayOpen(false)
     setOpen(false)
   }
 
@@ -96,6 +178,86 @@ export function TopBar({ quiet = false, guest = false }: Props) {
         <nav className="hidden items-center gap-1 md:flex" aria-label="Primary">
           {NAV.map((item) => {
             const active = pathname === item.match || pathname.startsWith(`${item.match}/`)
+            const showPlayMenu =
+              item.href === '/play' && pathname !== '/play' && !pathname.startsWith('/play/')
+
+            if (showPlayMenu) {
+              return (
+                <div
+                  key={item.href}
+                  className="relative"
+                  onMouseEnter={() => {
+                    setPlayOpen(true)
+                    setAccountOpen(false)
+                  }}
+                  onMouseLeave={() => setPlayOpen(false)}
+                  onFocus={() => setPlayOpen(true)}
+                  onBlur={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPlayOpen(false)
+                  }}
+                >
+                  <Link
+                    href={item.href}
+                    aria-current={active ? 'page' : undefined}
+                    aria-haspopup="menu"
+                    aria-expanded={playOpen}
+                    aria-controls="play-menu"
+                    className={`inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+                      active || playOpen ? 'bg-raise text-fg' : 'text-mute hover:text-fg'
+                    }`}
+                  >
+                    {item.label}
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 transition-transform duration-150 ${playOpen ? 'rotate-180' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </Link>
+
+                  <div
+                    id="play-menu"
+                    role="menu"
+                    aria-label="Play modes"
+                    className={`absolute left-0 top-full z-50 w-72 pt-2 transition-all duration-150 ${
+                      playOpen ? 'visible translate-y-0 opacity-100' : 'invisible -translate-y-1 opacity-0'
+                    }`}
+                  >
+                    <div className="overflow-hidden rounded-xl border border-line bg-ink/95 p-1.5 shadow-2xl shadow-black/40 backdrop-blur-xl">
+                      {playModes.map((mode) => {
+                        const Icon = mode.icon
+                        const modeActive =
+                          (!mode.requiresAuth || signedIn) &&
+                          (mode.href === '/play'
+                            ? pathname === '/play'
+                            : pathname === mode.href || pathname.startsWith(`${mode.href}/`))
+                        return (
+                          <Link
+                            key={mode.href}
+                            href={mode.href}
+                            role="menuitem"
+                            aria-current={modeActive ? 'page' : undefined}
+                            onClick={() => setPlayOpen(false)}
+                            className={`flex items-start gap-3 rounded-lg px-3 py-2.5 transition-colors ${
+                              modeActive ? 'bg-raise text-fg' : 'text-dim hover:bg-raise hover:text-fg'
+                            }`}
+                          >
+                            <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-line bg-ink/60 text-warm">
+                              <Icon className="h-4 w-4" />
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block text-sm font-semibold">{mode.label}</span>
+                              <span className="mt-0.5 block text-[11px] leading-relaxed text-mute">
+                                {mode.description}
+                              </span>
+                            </span>
+                          </Link>
+                        )
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )
+            }
+
             return (
               <Link
                 key={item.href}
@@ -144,6 +306,7 @@ export function TopBar({ quiet = false, guest = false }: Props) {
                       type="button"
                       onClick={() => {
                         setOpen(false)
+                        setPlayOpen(false)
                         setAccountOpen((value) => !value)
                       }}
                       className="grid h-8 w-8 place-items-center rounded-full bg-warm text-[10px] font-bold text-warm-ink transition-transform active:scale-95"
@@ -220,6 +383,7 @@ export function TopBar({ quiet = false, guest = false }: Props) {
             type="button"
             onClick={() => {
               setAccountOpen(false)
+              setPlayOpen(false)
               setOpen((value) => !value)
             }}
             aria-label={open ? 'Close menu' : 'Open menu'}

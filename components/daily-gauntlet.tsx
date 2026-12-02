@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, Check, Copy, Ghost, History, Lock, RotateCcw, Sparkles, Swords } from 'lucide-react'
+import { ArrowRight, Check, Copy, Ghost, History, Lock, Quote, RotateCcw, Sparkles, Swords } from 'lucide-react'
 
 import { AppFrame } from '@/components/AppFrame'
 import { CurrencyBadge, DiamondIcon, SparkIcon } from '@/components/economy/currency'
 import { Keyboard } from '@/components/Keyboard'
+import { RunEcho } from '@/components/run-echo'
 import { TypingText } from '@/components/TypingText'
 import { shareText } from '@/components/ShareCard'
 import { useLastRun } from '@/app/providers'
@@ -44,6 +45,7 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
   const [result, setResult] = useState<RunStats | null>(null)
   const [reward, setReward] = useState<RunReward | null>(null)
   const [rewardOpen, setRewardOpen] = useState(false)
+  const [echoOpen, setEchoOpen] = useState(false)
   const [runs, setRuns] = useState(attemptsUsed)
   const [best, setBest] = useState<number | null>(null)
   const resultRef = useRef<HTMLDivElement>(null)
@@ -93,10 +95,18 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
     },
   })
 
+  useEffect(() => {
+    if (result && !rewardOpen) {
+      const t = window.setTimeout(() => setEchoOpen(true), 600)
+      return () => window.clearTimeout(t)
+    }
+  }, [result, rewardOpen])
+
   const restart = () => {
     setResult(null)
     setReward(null)
     setRewardOpen(false)
+    setEchoOpen(false)
     setText((current) => randomDailyText(lang, current))
     engine.reset()
   }
@@ -107,6 +117,7 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
     setResult(null)
     setReward(null)
     setRewardOpen(false)
+    setEchoOpen(false)
     setText((current) => randomDailyText(lang, current))
     try {
       window.localStorage.removeItem(storageKey)
@@ -140,51 +151,50 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
   return (
     <AppFrame active="daily" quiet={racing} guest={guest}>
       <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-5 py-8 sm:px-8 sm:py-12">
+        <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-5 py-5 sm:px-8 sm:py-8">
           {/* Heading group */}
-          <div
-            className={`flex flex-col gap-5 transition-opacity duration-200 ease-out sm:flex-row sm:items-end sm:justify-between ${
-              racing ? 'opacity-20' : 'opacity-100'
-            }`}
-          >
-            <div className="min-w-0">
-              <h1 className="text-3xl font-black tracking-tight sm:text-4xl">
-                Daily Gauntlet <span className="text-warm">#{data.meta.number}</span>
-              </h1>
-              <p className="mt-2 text-sm text-mute">
-                {data.meta.weekday} · {data.meta.kind} · a fresh short text every run ·{' '}
-                <span className="tabular text-dim">{data.meta.playersToday.toLocaleString('en-US')}</span> players today
-              </p>
+          {!racing && (
+            <div className="flex shrink-0 flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+              <div className="min-w-0">
+                <h1 className="text-2xl font-black tracking-tight sm:text-3xl">
+                  Daily Gauntlet <span className="text-warm">#{data.meta.number}</span>
+                </h1>
+                <p className="mt-1.5 text-xs text-mute sm:text-sm">
+                  {data.meta.weekday} · {data.meta.kind} · a fresh short text every run ·{' '}
+                  <span className="tabular text-dim">{data.meta.playersToday.toLocaleString('en-US')}</span> players today
+                </p>
+              </div>
+              <div
+                className="flex max-w-full shrink-0 overflow-x-auto rounded-lg border border-line p-0.5"
+                role="tablist"
+                aria-label="Language"
+              >
+                {data.langs.map((l) => (
+                  <button
+                    key={l.id}
+                    role="tab"
+                    aria-selected={lang === l.id}
+                    onClick={() => {
+                      setLang(l.id)
+                      setText((current) => randomDailyText(l.id, current))
+                      setResult(null)
+                      setReward(null)
+                      setRewardOpen(false)
+                      setEchoOpen(false)
+                    }}
+                    className={`whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold transition-colors duration-150 ease-out sm:text-sm ${
+                      l.id === 'ar' ? 'font-arabic' : ''
+                    } ${lang === l.id ? 'bg-fg text-ink' : 'text-mute hover:text-fg'}`}
+                  >
+                    {l.native}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div
-              className="flex max-w-full shrink-0 overflow-x-auto rounded-lg border border-line p-1"
-              role="tablist"
-              aria-label="Language"
-            >
-              {data.langs.map((l) => (
-                <button
-                  key={l.id}
-                  role="tab"
-                  aria-selected={lang === l.id}
-                  onClick={() => {
-                    setLang(l.id)
-                    setText((current) => randomDailyText(l.id, current))
-                    setResult(null)
-                    setReward(null)
-                    setRewardOpen(false)
-                  }}
-                  className={`whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-semibold transition-colors duration-150 ease-out ${
-                    l.id === 'ar' ? 'font-arabic' : ''
-                  } ${lang === l.id ? 'bg-fg text-ink' : 'text-mute hover:text-fg'}`}
-                >
-                  {l.native}
-                </button>
-              ))}
-            </div>
-          </div>
+          )}
 
           {/* Live readout */}
-          <div className="mt-8 flex items-end justify-between gap-6 border-b border-line pb-4 sm:mt-10">
+          <div className="mt-5 flex shrink-0 items-end justify-between gap-6 border-b border-line pb-3 sm:mt-6">
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 font-mono text-sm text-mute">
               <span className="tabular">
                 <span className={racing ? 'text-fg' : ''}>{engine.elapsed.toFixed(1)}</span>s
@@ -195,7 +205,7 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
             </div>
             <div className="flex items-baseline gap-2">
               <span
-                className={`tabular font-mono text-5xl font-bold leading-none sm:text-6xl ${
+                className={`tabular font-mono text-4xl font-bold leading-none sm:text-5xl ${
                   engine.started || result ? 'text-warm' : 'text-faint'
                 }`}
               >
@@ -208,9 +218,20 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
           </div>
 
           {/* The text is the game */}
-          <div className="relative mt-8">
-            <div className={`transition-opacity duration-200 ease-out ${result || outOfAttempts ? 'opacity-30' : ''}`}>
-              <TypingText chars={engine.chars} typed={engine.typed} dir={meta.dir} started={engine.started} />
+          <div className="relative mt-4 flex min-h-[7rem] flex-1 flex-col">
+            <div
+              className={`flex min-h-0 flex-1 items-center transition-opacity duration-200 ease-out ${
+                result || outOfAttempts ? 'opacity-30' : ''
+              }`}
+            >
+              <TypingText
+                chars={engine.chars}
+                typed={engine.typed}
+                dir={meta.dir}
+                started={engine.started}
+                scrollable
+                scrollClassName="max-h-[min(34vh,20rem)] w-full pr-2"
+              />
             </div>
             {lang === 'ar' && !racing && !result && (
               <p className="mt-4 text-xs text-mute">
@@ -224,16 +245,17 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
             )}
           </div>
 
-          <div className="mt-8">
-            <Keyboard
-              next={result || outOfAttempts ? undefined : engine.chars[engine.index]}
-              layout={lang === 'ar' ? 'arabic' : 'auto'}
-              dimmed={!!result || outOfAttempts}
-            />
-          </div>
+          {!result && !outOfAttempts && (
+            <div className="mt-4 shrink-0">
+              <Keyboard
+                next={engine.chars[engine.index]}
+                layout={lang === 'ar' ? 'arabic' : 'auto'}
+              />
+            </div>
+          )}
 
           {/* Below the text: hint, or the outcome */}
-          <div ref={resultRef} className="mt-6 min-h-[96px]" aria-live="polite">
+          <div ref={resultRef} className={racing ? 'hidden' : 'mt-4 shrink-0'} aria-live="polite">
             {result ? (
               <Finished
                 stats={result}
@@ -247,6 +269,7 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
                 reward={reward}
                 onViewResult={() => router.push('/play/result')}
                 onRetry={restart}
+                onEcho={() => setEchoOpen(true)}
               />
             ) : outOfAttempts ? (
               <div>
@@ -303,6 +326,10 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
           )}
         </div>
       </main>
+
+      {result && echoOpen && (
+        <RunEcho chars={engine.chars} typed={engine.typed} dir={meta.dir} title="What you typed" onClose={() => setEchoOpen(false)} />
+      )}
 
       {rewardOpen && reward?.awarded && (
         <div
@@ -448,6 +475,7 @@ function Finished({
   reward,
   onViewResult,
   onRetry,
+  onEcho,
 }: {
   stats: RunStats
   percentile: number
@@ -460,6 +488,7 @@ function Finished({
   reward: RunReward | null
   onViewResult?: () => void
   onRetry: () => void
+  onEcho: () => void
 }) {
   const [copied, setCopied] = useState(false)
 
@@ -504,6 +533,12 @@ function Finished({
         >
           {copied ? <Check className="h-4 w-4 text-ok" /> : <Copy className="h-4 w-4" />}
           {copied ? 'Copied' : 'Share'}
+        </button>
+        <button
+          onClick={onEcho}
+          className="flex items-center gap-2 whitespace-nowrap rounded-lg border border-line px-4 py-3 text-sm font-semibold transition-colors duration-150 ease-out hover:bg-raise"
+        >
+          <Quote className="h-4 w-4" /> What you typed
         </button>
         {left > 0 && (
           <button

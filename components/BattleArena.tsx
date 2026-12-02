@@ -6,8 +6,7 @@ import { Play, Shield, Timer, Trophy, Users } from 'lucide-react'
 
 import { AccountGate } from '@/components/auth/account-gate'
 import { AppFrame } from '@/components/AppFrame'
-import { Keyboard } from '@/components/Keyboard'
-import { TypingText } from '@/components/TypingText'
+import { TypingStage } from '@/components/play/TypingStage'
 import { useTyping } from '@/hooks/use-typing'
 import { useSession } from '@/lib/session'
 import {
@@ -148,7 +147,7 @@ export function BattleArena() {
   return (
     <AppFrame active="play" quiet={phase === 'racing'}>
       <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-5 py-8 sm:px-8 sm:py-12">
+        <div className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col px-5 py-8 sm:px-8 sm:py-12">
           {phase === 'lobby' && (
             <>
               <div className="flex flex-col gap-4 border-b border-line pb-6 sm:flex-row sm:items-end sm:justify-between">
@@ -235,18 +234,19 @@ export function BattleArena() {
                   You were eliminated. Finish the mock race to see the winner.
                 </p>
               )}
-              <div className="mt-5 flex items-end justify-between border-b border-line pb-4">
+              <div className="mt-5 flex shrink-0 items-end justify-between border-b border-line pb-4">
                 <span className="text-sm text-mute">Net CPM decides the round.</span>
                 <span className="tabular font-mono text-4xl font-bold text-warm">
                   {engine.live.wpm} <span className="text-sm text-mute">WPM</span>
                 </span>
               </div>
-              <div className="mt-6">
-                <TypingText chars={engine.chars} typed={engine.typed} started={engine.started} />
-              </div>
-              <div className="mt-7">
-                <Keyboard next={engine.chars[engine.index]} />
-              </div>
+              <TypingStage
+                className="mt-6"
+                chars={engine.chars}
+                typed={engine.typed}
+                started={engine.started}
+                next={engine.chars[engine.index]}
+              />
             </>
           )}
 

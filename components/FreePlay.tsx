@@ -12,6 +12,7 @@ import {
   FileText,
   Keyboard,
   Play,
+  Quote,
   RefreshCw,
   Shuffle,
   Sparkles,
@@ -23,6 +24,7 @@ import {
 import { AppFrame } from '@/components/AppFrame'
 import { DrillModal } from '@/components/DrillModal'
 import { Keyboard as OnScreenKeyboard } from '@/components/Keyboard'
+import { RunEcho } from '@/components/run-echo'
 import { TypingText } from '@/components/TypingText'
 import { useTyping, type RunStats } from '@/hooks/use-typing'
 import { useGameSettings } from '@/lib/game'
@@ -95,6 +97,7 @@ export function FreePlay() {
   const [setupOpen, setSetupOpen] = useState(true)
   const [result, setResult] = useState<RunStats | null>(null)
   const [drillOpen, setDrillOpen] = useState(false)
+  const [echoOpen, setEchoOpen] = useState(false)
 
   useEffect(() => {
     setSeconds(settings.practiceDefaultSeconds)
@@ -132,6 +135,10 @@ export function FreePlay() {
           : 'Custom text'
 
   useEffect(() => {
+    if (result) setEchoOpen(true)
+  }, [result])
+
+  useEffect(() => {
     const onEsc = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && racing) {
         event.preventDefault()
@@ -155,11 +162,13 @@ export function FreePlay() {
   const again = () => {
     engine.reset()
     setResult(null)
+    setEchoOpen(false)
   }
 
   const newSetup = () => {
     engine.reset()
     setResult(null)
+    setEchoOpen(false)
     setActiveText('')
     setSetupOpen(true)
   }
@@ -167,8 +176,13 @@ export function FreePlay() {
   return (
     <AppFrame active="play" quiet={racing}>
       <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <div className="mx-auto w-full max-w-6xl px-5 py-8 sm:px-8 sm:py-12">
-          <div className="flex flex-col gap-5 border-b border-line pb-6 sm:flex-row sm:items-end sm:justify-between">
+        <div
+          className={`mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col px-5 sm:px-8 ${
+            setupOpen ? 'py-8 sm:py-12' : 'py-4 sm:py-6'
+          }`}
+        >
+          {setupOpen && (
+            <div className="flex flex-col gap-5 border-b border-line pb-6 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-cold/30 bg-cold/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-cold">
@@ -200,7 +214,8 @@ export function FreePlay() {
                 Casual duel
               </Link>
             </div>
-          </div>
+            </div>
+          )}
 
           {setupOpen ? (
             <div className="mt-7 grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -405,8 +420,8 @@ export function FreePlay() {
               </aside>
             </div>
           ) : (
-            <section className="mt-7">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+            <section className="flex min-h-0 flex-1 flex-col">
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
                 <button
                   type="button"
                   onClick={newSetup}
@@ -430,14 +445,14 @@ export function FreePlay() {
                 </div>
               </div>
 
-              <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              <div className="mt-4 grid shrink-0 gap-3 sm:grid-cols-3">
                 <Stat label="Time" value={`${engine.elapsed.toFixed(1)}s`} />
                 <Stat label="Live WPM" value={String(engine.live.wpm)} accent />
                 <Stat label="Accuracy" value={`${engine.live.accuracy.toFixed(1)}%`} />
               </div>
 
-              <div className="mt-4 rounded-2xl border border-line bg-panel/80 p-5 sm:p-7">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+              <div className="mt-4 flex min-h-0 flex-1 flex-col rounded-2xl border border-line bg-panel/80 p-4 sm:p-5">
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-warm">
                     {result ? 'Run complete' : engine.started ? 'In progress' : 'Press any key to start'}
                   </p>
@@ -445,23 +460,25 @@ export function FreePlay() {
                     {engine.index}/{engine.chars.length} characters
                   </p>
                 </div>
-                <div className="mt-6">
-                  <TypingText
-                    chars={engine.chars}
-                    typed={engine.typed}
-                    dir={dir}
-                    started={engine.started}
-                    size="lg"
-                  />
-                </div>
+                <TypingText
+                  chars={engine.chars}
+                  typed={engine.typed}
+                  dir={dir}
+                  started={engine.started}
+                  size="lg"
+                  scrollable
+                  scrollClassName="mt-4 min-h-[7rem] flex-1 pr-2"
+                />
               </div>
 
-              <div className="mt-4 hidden md:block">
-                <OnScreenKeyboard next={engine.chars[engine.index]} layout={dir === 'rtl' ? 'arabic' : 'auto'} />
-              </div>
+              {!result && (
+                <div className="mt-4 hidden shrink-0 md:block">
+                  <OnScreenKeyboard next={engine.chars[engine.index]} layout={dir === 'rtl' ? 'arabic' : 'auto'} />
+                </div>
+              )}
 
               {result && (
-                <div className="mt-5 rounded-2xl border border-ok/25 bg-ok/[0.04] p-5 sm:p-6">
+                <div className="mt-5 shrink-0 rounded-2xl border border-ok/25 bg-ok/[0.04] p-5 sm:p-6">
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div>
                       <p className="flex items-center gap-2 text-sm font-bold text-ok">
@@ -501,6 +518,14 @@ export function FreePlay() {
                     >
                       New setup
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setEchoOpen(true)}
+                      className="inline-flex h-10 items-center gap-2 rounded-lg border border-line px-4 text-sm font-semibold text-dim transition-colors hover:text-fg"
+                    >
+                      <Quote className="h-4 w-4" />
+                      See what you typed
+                    </button>
                     <Link
                       href="/play/duel?opponent=bot"
                       className="inline-flex h-10 items-center gap-2 rounded-lg border border-line px-4 text-sm font-semibold text-dim transition-colors hover:border-cold/40 hover:text-cold"
@@ -509,6 +534,15 @@ export function FreePlay() {
                     </Link>
                   </div>
                 </div>
+              )}
+
+              {result && echoOpen && (
+                <RunEcho
+                  chars={engine.chars}
+                  typed={engine.typed}
+                  dir={dir}
+                  onClose={() => setEchoOpen(false)}
+                />
               )}
             </section>
           )}

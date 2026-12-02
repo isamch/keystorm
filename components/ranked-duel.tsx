@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowRight, Clock, Ghost, Lock, ShieldCheck, User, X } from 'lucide-react'
+import { ArrowRight, Clock, Ghost, Lock, Quote, ShieldCheck, User, X } from 'lucide-react'
 
 import { AppFrame } from '@/components/AppFrame'
-import { Keyboard } from '@/components/Keyboard'
-import { TypingText } from '@/components/TypingText'
+import { RunEcho } from '@/components/run-echo'
+import { TypingStage } from '@/components/play/TypingStage'
 import { useLastRun } from '@/app/providers'
 import { completeRun } from '@/lib/complete-run'
 import { newRunId } from '@/lib/run-id'
@@ -50,6 +50,7 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
   const [count, setCount] = useState(3)
   const [oppIndex, setOppIndex] = useState(0)
   const [outcome, setOutcome] = useState<'win' | 'loss' | null>(null)
+  const [echoOpen, setEchoOpen] = useState(false)
   const [botLevel, setBotLevel] = useState<BotLevel>('medium')
   const raceStart = useRef<number | null>(null)
 
@@ -196,6 +197,7 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
     setCount(3)
     setOppIndex(0)
     setOutcome(null)
+    setEchoOpen(false)
     setPhase('searching')
   }
 
@@ -249,8 +251,8 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
         {phase === 'countdown' && <Countdown count={count} opp={opp} me={setup.me} myHandle={myHandle} signedIn={signedIn} />}
 
         {(phase === 'racing' || phase === 'done') && (
-          <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-5 py-8 sm:px-8 sm:py-10">
-            <div className="flex flex-col gap-3">
+          <div className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col px-5 py-8 sm:px-8 sm:py-10">
+            <div className="flex shrink-0 flex-col gap-3">
               <Track
                 label={`${myHandle} · you`}
                 tone="warm"
@@ -265,7 +267,7 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
               />
             </div>
 
-            <div className="mt-10 flex items-end justify-between border-b border-line pb-4">
+            <div className="mt-10 flex shrink-0 items-end justify-between border-b border-line pb-4">
               <span className="tabular font-mono text-sm text-mute">
                 <span className="text-fg">{remaining.toFixed(0)}</span>s left · {engine.live.accuracy.toFixed(1)}% acc
               </span>
@@ -275,32 +277,43 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
               </span>
             </div>
 
-            <div className="relative mt-8">
-              <TypingText
-                chars={engine.chars}
-                typed={engine.typed}
-                started={engine.started}
-                ghostIndex={oppIndex}
-              />
-              <AnimatePresence>
-                {phase === 'done' && outcome && (
-                  <motion.div
-                    initial={{ opacity: 0, scale: 0.96 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
-                    className="absolute inset-0 grid place-items-center bg-ink/85"
-                  >
-                    <p className={`text-5xl font-black tracking-tight ${outcome === 'win' ? 'text-warm' : 'text-cold'}`}>
-                      {outcome === 'win' ? 'You win' : `${opp.handle} wins`}
-                    </p>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
+            <TypingStage
+              className="mt-8"
+              chars={engine.chars}
+              typed={engine.typed}
+              started={engine.started}
+              ghostIndex={oppIndex}
+              next={racing ? engine.chars[engine.index] : undefined}
+              showKeyboard={phase !== 'done'}
+              overlay={
+                <AnimatePresence>
+                  {phase === 'done' && outcome && (
+                    <motion.div
+                      initial={{ opacity: 0, scale: 0.96 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+                      className="absolute inset-0 grid place-items-center gap-5 bg-ink/85"
+                    >
+                      <p className={`text-5xl font-black tracking-tight ${outcome === 'win' ? 'text-warm' : 'text-cold'}`}>
+                        {outcome === 'win' ? 'You win' : `${opp.handle} wins`}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setEchoOpen(true)}
+                        className="inline-flex items-center gap-2 rounded-lg border border-line bg-panel/80 px-4 py-2 text-sm font-semibold text-dim transition-colors hover:text-fg"
+                      >
+                        <Quote className="h-4 w-4" />
+                        What you typed
+                      </button>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              }
+            />
 
-            <div className="mt-8">
-              <Keyboard next={racing ? engine.chars[engine.index] : undefined} dimmed={phase === 'done'} />
-            </div>
+            {phase === 'done' && echoOpen && (
+              <RunEcho chars={engine.chars} typed={engine.typed} title="What you typed" onClose={() => setEchoOpen(false)} />
+            )}
 
             {racing && !engine.started && (
               <p className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-mute">

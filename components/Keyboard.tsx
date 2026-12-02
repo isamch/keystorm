@@ -65,7 +65,7 @@ export function Keyboard({ next, layout = 'auto', dimmed = false }: Props) {
 
   return (
     <div
-      className={`select-none rounded-2xl border border-line bg-panel p-2.5 transition-opacity duration-200 ease-out sm:p-4 ${
+      className={`keyboard-shell select-none rounded-2xl border border-line bg-panel p-2.5 transition-opacity duration-200 ease-out sm:p-4 ${
         dimmed ? 'opacity-30' : 'opacity-100'
       }`}
       aria-hidden
@@ -84,7 +84,7 @@ export function Keyboard({ next, layout = 'auto', dimmed = false }: Props) {
                   style={{ flexGrow: k.w ?? 1, flexBasis: 0 }}
                   animate={reduce ? undefined : { y: state ? 2 : 0, scale: state ? 0.96 : 1 }}
                   transition={{ duration: 0.09, ease: [0.23, 1, 0.32, 1] }}
-                  className={`relative flex h-8 min-w-0 items-center justify-center rounded-md border text-[11px] transition-colors duration-150 ease-out sm:h-11 sm:rounded-lg sm:text-sm ${
+                  className={`keyboard-key relative flex h-8 min-w-0 items-center justify-center rounded-md border text-[11px] transition-colors duration-150 ease-out sm:h-11 sm:rounded-lg sm:text-sm ${
                     state === 'err'
                       ? 'border-err bg-err/25 text-fg'
                       : state === 'ok'
@@ -111,7 +111,7 @@ export function Keyboard({ next, layout = 'auto', dimmed = false }: Props) {
         ))}
       </div>
 
-      <div className="mt-3 hidden flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-mute sm:flex">
+      <div className="keyboard-legend mt-3 hidden flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-mute sm:flex">
         {Object.entries(FINGERS).map(([id, f]) => (
           <span key={id} className="flex items-center gap-1.5 whitespace-nowrap">
             <span className="h-2 w-2 rounded-full" style={{ backgroundColor: f.color }} />

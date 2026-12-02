@@ -20,7 +20,7 @@ export function PlaySubnav({ quiet = false }: { quiet?: boolean }) {
   const { session } = useSession()
   const signedIn = Boolean(session)
 
-  if (!pathname.startsWith('/play') || pathname.startsWith('/play/result')) return null
+  if (quiet || !pathname.startsWith('/play') || pathname.startsWith('/play/result')) return null
 
   return (
     <div
