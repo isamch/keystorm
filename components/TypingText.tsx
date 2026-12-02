@@ -117,6 +117,19 @@ export function TypingText({
     }
   }, [scrollable, chars, index])
 
+  const isSpaceCaret = (spaceIndex: number | null | undefined) =>
+    spaceIndex !== null && spaceIndex !== undefined && spaceIndex === index
+
+  const renderTrailingCaret = () => (
+    <span
+      ref={caretRef}
+      aria-hidden
+      className={`relative -me-px inline-block w-0 align-middle ${started ? '' : 'caret-idle'}`}
+    >
+      <span className="absolute start-0 top-1/2 h-[1.15em] w-0.5 -translate-y-1/2 rounded-full bg-warm" />
+    </span>
+  )
+
   const renderChar = (c: string, i: number) => {
     const t = typed[i]
     const isCaret = i === index
@@ -129,7 +142,7 @@ export function TypingText({
       return (
         <span
           key={i}
-          ref={isCaret ? caretRef : i === chars.length - 1 ? lastRef : undefined}
+          ref={i === chars.length - 1 ? lastRef : undefined}
           className={`relative inline-block h-[1lh] w-0 ${cls} ${ghostHere ? 'bg-cold/20' : ''}`}
         >
           {'\u200B'}
@@ -137,12 +150,6 @@ export function TypingText({
             <span className="absolute start-0 top-1/2 -translate-y-1/2 text-err" aria-hidden>
               ·
             </span>
-          )}
-          {isCaret && (
-            <span
-              aria-hidden
-              className={`absolute start-0 top-1/2 h-[1.15em] w-0.5 -translate-y-1/2 rounded-full bg-warm ${started ? '' : 'caret-idle'}`}
-            />
           )}
         </span>
       )
@@ -174,10 +181,13 @@ export function TypingText({
     >
       {words.map((w, wi) => {
         const margin = w.space !== null ? { marginInlineEnd: gap } : undefined
+        // The trailing space caret stays glued to the end of its word so it waits for the space press.
+        const trailingCaret = isSpaceCaret(w.space)
         if (wi === 0) {
           return (
             <span key={w.start} className="whitespace-nowrap" style={margin}>
               {w.chars.map((c, j) => renderChar(c, w.start + j))}
+              {trailingCaret && renderTrailingCaret()}
             </span>
           )
         }
@@ -188,6 +198,7 @@ export function TypingText({
             <span className="whitespace-nowrap" style={margin}>
               {previous.space !== null && renderChar(' ', previous.space)}
               {w.chars.map((c, j) => renderChar(c, w.start + j))}
+              {trailingCaret && renderTrailingCaret()}
             </span>
           </Fragment>
         )
