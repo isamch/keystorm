@@ -91,7 +91,7 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
         .then(setLast)
         .catch(() => {})
     }
-    if (s.accuracy > 60) playFinishSound()
+    if (result === 'win') playFinishSound()
     else playLoseSound()
     setEchoOpen(true)
   }
@@ -293,25 +293,13 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
 
             {phase === 'done' && echoOpen && endStats && (
               <RunEcho
-                title={
-                  endStats.accuracy > 60
-                    ? outcome === 'win'
-                      ? 'Victory!'
-                      : 'Race finished'
-                    : 'Not quite — keep going'
-                }
+                title={outcome === 'win' ? 'Victory!' : 'Race finished'}
                 summary={`${endStats.wpm} WPM · ${endStats.accuracy.toFixed(1)}% accuracy`}
-                variant={endStats.accuracy > 60 ? 'win' : 'loss'}
+                variant={outcome === 'win' ? 'win' : 'loss'}
+                cta="See result"
                 onClose={() => {
                   setEchoOpen(false)
-                  if (endStats.accuracy > 60) {
-                    router.push('/play/result')
-                  } else {
-                    engine.reset()
-                    setOutcome(null)
-                    setEndStats(null)
-                    setPhase('lobby')
-                  }
+                  router.push('/play/result')
                 }}
               />
             )}

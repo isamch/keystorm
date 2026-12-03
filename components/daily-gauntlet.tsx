@@ -23,6 +23,7 @@ type Props = {
   data: GauntletData
   guest?: boolean
   initialLang?: Lang
+  initialText?: string
   attemptsUsed?: number
 }
 
@@ -37,11 +38,17 @@ const PAST_GAUNTLETS = [
   { number: 136, weekday: 'Tuesday', kind: 'Common words', players: 22_340, bestWpm: 105 },
 ]
 
-export function DailyGauntlet({ data, guest = false, initialLang = 'en', attemptsUsed = 0 }: Props) {
+export function DailyGauntlet({
+  data,
+  guest = false,
+  initialLang = 'en',
+  initialText,
+  attemptsUsed = 0,
+}: Props) {
   const router = useRouter()
   const { setLast } = useLastRun()
   const [lang, setLang] = useState<Lang>(initialLang)
-  const [text, setText] = useState(() => randomDailyText(initialLang))
+  const [text, setText] = useState(() => initialText ?? randomDailyText(initialLang))
   const [result, setResult] = useState<RunStats | null>(null)
   const [reward, setReward] = useState<RunReward | null>(null)
   const [echoOpen, setEchoOpen] = useState(false)
@@ -151,8 +158,7 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
       <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-5 py-5 sm:px-8 sm:py-8">
           {/* Heading group */}
-          {!racing && (
-            <div className="flex shrink-0 flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex shrink-0 flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div className="min-w-0">
                 <h1 className="text-2xl font-black tracking-tight sm:text-3xl">
                   Daily Gauntlet <span className="text-warm">#{data.meta.number}</span>
@@ -183,14 +189,16 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
                     }}
                     className={`whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold transition-colors duration-150 ease-out sm:text-sm ${
                       l.id === 'ar' ? 'font-arabic' : ''
-                    } ${lang === l.id ? 'bg-fg text-ink' : 'text-mute hover:text-fg'}`}
+                    } ${lang === l.id ? 'bg-fg text-ink' : 'text-mute hover:text-fg'} ${
+                      racing ? 'pointer-events-none opacity-40' : ''
+                    }`}
+                    disabled={racing}
                   >
                     {l.native}
                   </button>
                 ))}
               </div>
             </div>
-          )}
 
           {/* Live readout */}
           <div className="mt-5 flex shrink-0 items-end justify-between gap-6 border-b border-line pb-3 sm:mt-6">
@@ -217,9 +225,9 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
           </div>
 
           {/* The text is the game */}
-          <div className="relative mt-4 flex min-h-[7rem] flex-1 flex-col">
+          <div className="relative mt-4 flex shrink-0 flex-col">
             <div
-              className={`flex min-h-0 flex-1 items-center transition-opacity duration-200 ease-out ${
+              className={`flex h-[min(34vh,20rem)] min-h-[7rem] items-center transition-opacity duration-200 ease-out ${
                 result || outOfAttempts ? 'opacity-30' : ''
               }`}
             >
@@ -229,7 +237,7 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
                 dir={meta.dir}
                 started={engine.started}
                 scrollable
-                scrollClassName="max-h-[min(34vh,20rem)] w-full pr-2"
+                scrollClassName="max-h-full w-full pr-2"
               />
             </div>
             {lang === 'ar' && !racing && !result && (

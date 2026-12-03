@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 
 import { DailyGauntlet } from '@/components/daily-gauntlet'
+import { randomDailyText } from '@/lib/daily-texts'
 import { getGauntlet } from '@/lib/mock-api'
 import type { Lang } from '@/lib/types'
 
@@ -19,5 +20,12 @@ export default async function DailyPage({ searchParams }: Props) {
   const [{ guest, lang }, data] = await Promise.all([searchParams, getGauntlet()])
   const initialLang = LANGS.includes(lang as Lang) ? (lang as Lang) : 'en'
 
-  return <DailyGauntlet data={data} guest={guest === '1' || guest === 'true'} initialLang={initialLang} />
+  return (
+    <DailyGauntlet
+      data={data}
+      guest={guest === '1' || guest === 'true'}
+      initialLang={initialLang}
+      initialText={randomDailyText(initialLang)}
+    />
+  )
 }

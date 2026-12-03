@@ -18,6 +18,8 @@ type Props = {
   reward?: RunRewardDisplay | null
   /** Win celebrates; loss shows the softer "keep going" treatment. */
   variant?: 'win' | 'loss'
+  /** Override the primary button label. */
+  cta?: string
   onClose: () => void
 }
 
@@ -25,7 +27,7 @@ type Props = {
  * The single finish popup shown when a run ends.
  * Dismissed with the OK button, Enter, Esc or a backdrop click.
  */
-export function RunEcho({ title, summary, reward, variant = 'win', onClose }: Props) {
+export function RunEcho({ title, summary, reward, variant = 'win', cta, onClose }: Props) {
   const [closing, setClosing] = useState(false)
   const okRef = useRef<HTMLButtonElement>(null)
   const win = variant === 'win'
@@ -139,7 +141,7 @@ export function RunEcho({ title, summary, reward, variant = 'win', onClose }: Pr
                 : 'bg-gradient-to-r from-err to-[#ff7a7e] shadow-[0_10px_30px_-10px_rgba(255,90,95,0.6)]'
             }`}
           >
-            {win ? 'OK' : 'Try again'}
+            {cta ?? (win ? 'OK' : 'Try again')}
           </button>
         </div>
       </motion.div>

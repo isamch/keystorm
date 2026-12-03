@@ -20,10 +20,11 @@ export function PlaySubnav({ quiet = false }: { quiet?: boolean }) {
   const { session } = useSession()
   const signedIn = Boolean(session)
 
-  if (quiet || !pathname.startsWith('/play') || pathname.startsWith('/play/result')) return null
+  if (!pathname.startsWith('/play') || pathname.startsWith('/play/result')) return null
 
   return (
     <div
+      aria-hidden={quiet}
       className={`shrink-0 border-b border-line/70 bg-ink/45 backdrop-blur-sm transition-opacity duration-200 ${
         quiet ? 'pointer-events-none opacity-0' : 'opacity-100'
       }`}
