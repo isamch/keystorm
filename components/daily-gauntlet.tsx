@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, Check, Copy, Ghost, History, Lock, Quote, RotateCcw, Swords } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Copy, Ghost, History, Lock, Quote, RotateCcw, Swords } from 'lucide-react'
 
 import { AppFrame } from '@/components/AppFrame'
 import { CurrencyBadge } from '@/components/economy/currency'
@@ -209,6 +209,14 @@ export function DailyGauntlet({
               <span className="tabular">{engine.live.accuracy.toFixed(1)}% acc</span>
               <Attempts used={runs} />
               {best !== null && <span className="tabular text-xs">best {best} wpm</span>}
+              <button
+                type="button"
+                onClick={() => router.push('/play')}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-mute transition-colors hover:text-fg"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Exit
+              </button>
             </div>
             <div className="flex items-baseline gap-2">
               <span
@@ -274,7 +282,7 @@ export function DailyGauntlet({
                 country={data.me.country}
                 streak={data.me.streak}
                 reward={reward}
-                onViewResult={() => router.push('/play/result')}
+                onViewResult={() => router.push('/play/daily/result')}
                 onRetry={restart}
                 onEcho={() => setEchoOpen(true)}
               />
@@ -350,9 +358,9 @@ export function DailyGauntlet({
             left > 0
               ? [
                   { label: 'Try again', onClick: restart, variant: 'primary' },
-                  { label: 'Full result', onClick: () => router.push('/play/result') },
+                  { label: 'Full result', onClick: () => router.push('/play/daily/result') },
                 ]
-              : [{ label: 'Full result', onClick: () => router.push('/play/result'), variant: 'primary' }]
+              : [{ label: 'Full result', onClick: () => router.push('/play/daily/result'), variant: 'primary' }]
           }
           onClose={() => setEchoOpen(false)}
         />

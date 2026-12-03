@@ -24,6 +24,8 @@ type Props = {
   reward?: RunRewardDisplay | null
   /** Win celebrates; loss keeps the calm "keep going" tone. */
   variant?: 'win' | 'loss'
+  /** Ordered placements (1st, 2nd…). Rendered as a mini leaderboard. */
+  placement?: { place: number; label: string; me?: boolean }[]
   /** Primary/secondary buttons. Falls back to a single "Continue" button. */
   actions?: RunEchoAction[]
   onClose: () => void
@@ -34,7 +36,7 @@ type Props = {
  * the real result stays visible behind it. Closed with a button, Esc or a tap
  * on the backdrop.
  */
-export function RunEcho({ title, summary, reward, variant = 'win', actions, onClose }: Props) {
+export function RunEcho({ title, summary, reward, variant = 'win', placement, actions, onClose }: Props) {
   const [closing, setClosing] = useState(false)
   const primaryRef = useRef<HTMLButtonElement>(null)
   const win = variant === 'win'
@@ -70,7 +72,7 @@ export function RunEcho({ title, summary, reward, variant = 'win', actions, onCl
       initial={{ opacity: 0 }}
       animate={{ opacity: closing ? 0 : 1 }}
       transition={{ duration: 0.16 }}
-      className="pointer-events-none fixed inset-0 z-50 flex items-end justify-center px-3 pb-3 sm:px-4 sm:pb-5"
+      className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center px-3 pb-4 pt-[16vh] sm:px-4"
       onClick={close}
       role="presentation"
     >
@@ -120,6 +122,30 @@ export function RunEcho({ title, summary, reward, variant = 'win', actions, onCl
               {heading}
             </h2>
             {summary && <p className="mt-0.5 text-xs text-mute">{summary}</p>}
+            {placement && placement.length > 0 && (
+              <ol className="mt-2.5 space-y-1">
+                {placement.map((p) => (
+                  <li
+                    key={`${p.place}-${p.label}`}
+                    className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs ${
+                      p.me
+                        ? 'border-warm/40 bg-warm/10 font-semibold text-fg'
+                        : 'border-line bg-ink/40 text-dim'
+                    }`}
+                  >
+                    <span
+                      className={`grid h-5 w-5 place-items-center rounded-full text-[10px] font-black ${
+                        p.place === 1 ? 'bg-warm text-warm-ink' : 'bg-raise text-mute'
+                      }`}
+                    >
+                      {p.place}
+                    </span>
+                    <span className="truncate">{p.label}</span>
+                    {p.me && <span className="ml-auto text-[10px] uppercase tracking-wider text-warm">you</span>}
+                  </li>
+                ))}
+              </ol>
+            )}
             {hasReward && reward && (
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 {reward.sparks > 0 && (

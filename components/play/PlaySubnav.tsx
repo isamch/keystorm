@@ -8,7 +8,7 @@ import { useSession } from '@/lib/session'
 
 const MODES = [
   { label: 'Hub', href: '/play', exact: true },
-  { label: 'Battle Royale', href: '/play/battle-royale', account: true },
+  { label: 'Battle Royale', href: '/play/battle-royale/lobby', account: true },
   { label: 'Duel', href: '/play/duel' },
   { label: 'Rooms', href: '/play/rooms', account: true },
   { label: 'Daily', href: '/play/daily' },
@@ -20,7 +20,7 @@ export function PlaySubnav({ quiet = false }: { quiet?: boolean }) {
   const { session } = useSession()
   const signedIn = Boolean(session)
 
-  if (!pathname.startsWith('/play') || pathname.startsWith('/play/result')) return null
+  if (!pathname.startsWith('/play') || /result$/.test(pathname)) return null
 
   return (
     <div

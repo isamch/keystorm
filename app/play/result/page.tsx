@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 
-import { ResultCoach } from '@/components/result-coach'
+import { ResultRedirect } from '@/components/result-redirect'
 
 export const metadata: Metadata = {
   title: 'Result & Coach — Keystorm',
@@ -13,5 +13,5 @@ type Props = {
 
 export default async function ResultPage({ searchParams }: Props) {
   const { guest } = await searchParams
-  return <ResultCoach guest={guest === '1' || guest === 'true'} />
+  return <ResultRedirect guest={guest === '1' || guest === 'true'} />
 }

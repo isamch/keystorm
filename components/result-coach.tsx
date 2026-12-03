@@ -16,9 +16,11 @@ import type { Opponent, RunStats } from '@/lib/types'
 
 type Props = {
   guest?: boolean
+  /** Route-scoped mode: each result route owns its own URL. */
+  modeOverride?: import('@/lib/types').RunMode
 }
 
-export function ResultCoach({ guest = false }: Props) {
+export function ResultCoach({ guest = false, modeOverride }: Props) {
   const router = useRouter()
   const { last, ready } = useLastRun()
   const [coachOpen, setCoachOpen] = useState(true)
@@ -34,10 +36,12 @@ export function ResultCoach({ guest = false }: Props) {
     return <div className="h-screen bg-ink" />
   }
 
-  const mode = last?.mode ?? 'daily'
+  const mode = modeOverride ?? last?.mode ?? 'daily'
   const outcome = last?.outcome ?? 'win'
   const stats: RunStats = last?.stats ?? SAMPLE_DAILY_RUN
   const isDuel = mode === 'duel'
+  const isArena = mode === 'battle-royale'
+  const isFreeplay = mode === 'freeplay'
   const won = outcome === 'win'
   const grid = stats.grid
   const percentile = Math.max(1, Math.min(99, Math.round(100 - stats.wpm * 0.85)))
@@ -57,6 +61,7 @@ export function ResultCoach({ guest = false }: Props) {
 
   return (
     <AppFrame active={isDuel ? 'duel' : 'daily'} guest={guest}>
+      {/* mode note: arena/freeplay share the daily nav section */}
       <main className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto grid w-full max-w-6xl gap-10 px-5 py-8 sm:px-8 sm:py-12 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-14">
           <section className="min-w-0">
@@ -66,6 +71,10 @@ export function ResultCoach({ guest = false }: Props) {
                   {opponent.isBot ? 'Practice duel' : 'Ranked duel'} · {duration}s · vs{' '}
                   <span className="text-cold">{opponent.handle}</span>
                 </>
+              ) : isArena ? (
+                <>Battle Royale · placement run</>
+              ) : isFreeplay ? (
+                <>Free play · unranked</>
               ) : (
                 <>
                   Daily Gauntlet #{GAUNTLET.number} · {GAUNTLET.kind}
@@ -73,16 +82,17 @@ export function ResultCoach({ guest = false }: Props) {
               )}
             </p>
 
-            {isDuel && (
+            {(isDuel || isArena) && (
               <div className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
                 <h1 className={`text-4xl font-black tracking-tight sm:text-5xl ${won ? 'text-fg' : 'text-dim'}`}>
-                  {won ? 'Victory' : 'Defeat'}
+                  {isArena ? (won ? 'Champion' : 'Eliminated') : won ? 'Victory' : 'Defeat'}
                 </h1>
-                {opponent.isBot ? (
-                  <span className="text-sm text-mute">Unrated · practice</span>
-                ) : (
-                  <RatingDelta delta={won ? 14 : -11} />
-                )}
+                {isDuel &&
+                  (opponent.isBot ? (
+                    <span className="text-sm text-mute">Unrated · practice</span>
+                  ) : (
+                    <RatingDelta delta={won ? 14 : -11} />
+                  ))}
               </div>
             )}
 
@@ -130,6 +140,14 @@ export function ResultCoach({ guest = false }: Props) {
                 >
                   Rematch {opponent.handle}
                 </PrimaryButton>
+              ) : isArena ? (
+                <PrimaryButton onClick={() => router.push('/play/battle-royale/lobby')} icon={<Swords className="h-4 w-4" />}>
+                  Back to arena
+                </PrimaryButton>
+              ) : isFreeplay ? (
+                <PrimaryButton onClick={() => router.push('/play/free-play')} icon={<RotateCcw className="h-4 w-4" />}>
+                  Practice again
+                </PrimaryButton>
               ) : (
                 <PrimaryButton onClick={() => router.push('/play/duel')} icon={<Swords className="h-4 w-4" />}>
                   Duel now
@@ -138,9 +156,11 @@ export function ResultCoach({ guest = false }: Props) {
               <SecondaryButton icon={<Target className="h-4 w-4" />} onClick={() => setDrillOpen(true)}>
                 Drill 90s
               </SecondaryButton>
-              <SecondaryButton icon={<CalendarDays className="h-4 w-4" />} onClick={() => router.push('/play/daily')}>
-                {isDuel ? 'Daily Gauntlet' : 'Retry · 2 left'}
-              </SecondaryButton>
+              {!isArena && !isFreeplay && (
+                <SecondaryButton icon={<CalendarDays className="h-4 w-4" />} onClick={() => router.push('/play/daily')}>
+                  {isDuel ? 'Daily Gauntlet' : 'Retry · 2 left'}
+                </SecondaryButton>
+              )}
             </div>
 
           </section>
@@ -157,6 +177,29 @@ export function ResultCoach({ guest = false }: Props) {
                   {copied ? 'Result copied' : 'Copy result'}
                 </button>
               </>
+            ) : isArena || isFreeplay ? (
+              <div className="rounded-2xl border border-line bg-panel/60 p-5">
+                <h2 className="text-sm font-semibold text-dim">Run summary</h2>
+                <dl className="mt-3 space-y-2 text-sm">
+                  <div className="flex items-center justify-between">
+                    <dt className="text-mute">WPM</dt>
+                    <dd className="tabular font-mono font-bold text-warm">{stats.wpm}</dd>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <dt className="text-mute">Accuracy</dt>
+                    <dd className="tabular font-mono font-bold">{stats.accuracy.toFixed(1)}%</dd>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <dt className="text-mute">Net CPM</dt>
+                    <dd className="tabular font-mono font-bold">{stats.netCpm}</dd>
+                  </div>
+                </dl>
+                <p className="mt-4 text-xs leading-relaxed text-mute">
+                  {isArena
+                    ? 'Placement depends on how many racers finished ahead of you this round.'
+                    : 'Free play is unranked — nothing changes on your profile.'}
+                </p>
+              </div>
             ) : (
               <>
                 <h2 className="mb-4 text-sm font-semibold text-dim">Your card — send it to someone</h2>

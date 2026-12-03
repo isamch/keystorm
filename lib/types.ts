@@ -27,7 +27,7 @@ export type RunStats = {
   grid: boolean[]
 }
 
-export type RunMode = 'daily' | 'duel'
+export type RunMode = 'daily' | 'duel' | 'battle-royale' | 'freeplay'
 
 export type Outcome = 'win' | 'loss'
 

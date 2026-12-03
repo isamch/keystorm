@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Crown, Flame, Play, Radio, Shield, Timer, Trophy, Users, Zap } from 'lucide-react'
+import { ArrowLeft, Crown, Flame, Play, Radio, Shield, Timer, Trophy, Users, Zap } from 'lucide-react'
 
 import { AccountGate } from '@/components/auth/account-gate'
 import { AppFrame } from '@/components/AppFrame'
@@ -12,6 +12,7 @@ import { RunEcho } from '@/components/run-echo'
 import { TypingStage } from '@/components/play/TypingStage'
 import { useTyping } from '@/hooks/use-typing'
 import { playFinishSound, playLoseSound } from '@/lib/sound'
+import { useLastRun } from '@/app/providers'
 import { useSession } from '@/lib/session'
 import {
   ARENA_TEXTS,
@@ -25,10 +26,11 @@ import {
 type Phase = 'lobby' | 'countdown' | 'racing' | 'roundEnd' | 'done'
 type RoundResult = { scores: Record<string, number>; eliminated: string[]; players: ArenaPlayer[] }
 
-export function BattleArena() {
+export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
   const router = useRouter()
   const { settings } = useGameSettings()
   const { session, ready } = useSession()
+  const { setLast: setGlobalLast } = useLastRun()
   const signedIn = Boolean(session)
   const myHandle = session?.handle ?? 'Player'
   const [players, setPlayers] = useState<ArenaPlayer[]>([])
@@ -46,6 +48,7 @@ export function BattleArena() {
   const doneRef = useRef(false)
   const raceStartRef = useRef<number | null>(null)
   const echoShownRef = useRef(false)
+  const autoStartedRef = useRef(false)
 
   const plan = useMemo(
     () => buildEliminationPlan(players.length || settings.brDefaultPlayers, settings.brRounds),
@@ -126,6 +129,21 @@ export function BattleArena() {
     const finish = (won: boolean) => {
       setFinishAccuracy(engine.live.accuracy)
       setFinishWpm(engine.live.wpm)
+      const myStats = {
+        wpm: myScore,
+        netCpm: myScore * 5,
+        rawCpm: Math.round(myScore * 5.6),
+        accuracy: Math.round(engine.live.accuracy * 10) / 10,
+        consistency: 70,
+        seconds: Math.round(engine.elapsed * 10) / 10,
+        grid: [] as boolean[],
+      }
+      setGlobalLast({
+        mode: 'battle-royale',
+        stats: myStats,
+        outcome: won ? 'win' : 'loss',
+        runId: `${Date.now()}`,
+      })
       if (!echoShownRef.current) {
         echoShownRef.current = true
         if (won) playFinishSound()
@@ -153,6 +171,10 @@ export function BattleArena() {
   }, [engine.finished, phase, alive, myScore, plan, round, settings.brRounds])
 
   const start = () => {
+    if (forceLobby) {
+      router.push('/play/battle-royale')
+      return
+    }
     doneRef.current = false
     echoShownRef.current = false
     raceStartRef.current = null
@@ -169,6 +191,15 @@ export function BattleArena() {
     setPhase('countdown')
   }
 
+  // Arriving on the arena route (not the lobby route) auto-starts the first round.
+  useEffect(() => {
+    if (forceLobby || !signedIn || !ready || autoStartedRef.current) return
+    if (phase !== 'lobby' || players.length < 2) return
+    autoStartedRef.current = true
+    start()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [forceLobby, signedIn, ready, phase, players.length])
+
   const next = () => {
     const nextRound = round + 1
     doneRef.current = false
@@ -180,17 +211,6 @@ export function BattleArena() {
     setCount(3)
     engine.reset()
     setPhase('countdown')
-  }
-
-  const restart = () => {
-    setPhase('lobby')
-    setRound(0)
-    setLast({ scores: {}, eliminated: [], players: [] })
-    setEndReason(null)
-    doneRef.current = false
-    echoShownRef.current = false
-    setProgress({})
-    setEchoOpen(false)
   }
 
   const finalRows = useMemo(() => {
@@ -239,98 +259,111 @@ export function BattleArena() {
     <AppFrame active="play" quiet={phase === 'racing'}>
       <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <div className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col px-5 py-8 sm:px-8 sm:py-12">
+          <div className="mb-4 flex shrink-0 items-center justify-between gap-3">
+            <Link
+              href={phase === 'lobby' ? '/play' : '/play/battle-royale/lobby'}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-mute transition-colors hover:text-fg"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              {phase === 'lobby' ? 'Exit' : 'Leave to lobby'}
+            </Link>
+            <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-cold">Battle Royale</span>
+          </div>
           {phase === 'lobby' && (
-            <>
-              <motion.div
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
-                className="relative overflow-hidden rounded-3xl border border-line bg-panel/60 p-6 sm:p-8"
-              >
-                <div
-                  aria-hidden
-                  className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-cold/20 blur-3xl"
-                />
-                <div
-                  aria-hidden
-                  className="pointer-events-none absolute -bottom-24 -left-12 h-56 w-56 rounded-full bg-warm/10 blur-3xl"
-                />
-                <div className="relative">
-                  <span className="inline-flex items-center gap-2 rounded-full border border-cold/30 bg-cold/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-cold">
-                    <Radio className="h-3.5 w-3.5 animate-pulse" />
-                    Elimination arena
-                  </span>
-                  <h1 className="mt-4 bg-gradient-to-br from-fg via-fg to-cold bg-clip-text text-4xl font-black tracking-tight text-transparent sm:text-6xl">
-                    Battle Royale
-                  </h1>
-                  <p className="mt-3 max-w-xl text-sm text-mute sm:text-base">
-                    {settings.brDefaultPlayers} players. {settings.brRounds} rounds. The slowest drop each round —
-                    last one standing takes the crown.
-                  </p>
-                </div>
-              </motion.div>
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+              <div className="min-w-0">
+                <motion.div
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }}
+                  className="relative overflow-hidden rounded-3xl border border-line bg-panel/60 p-6 sm:p-8"
+                >
+                  <div aria-hidden className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-cold/20 blur-3xl" />
+                  <div aria-hidden className="pointer-events-none absolute -bottom-24 -left-12 h-56 w-56 rounded-full bg-warm/10 blur-3xl" />
+                  <div className="relative">
+                    <span className="inline-flex items-center gap-2 rounded-full border border-cold/30 bg-cold/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-cold">
+                      <Radio className="h-3.5 w-3.5 animate-pulse" />
+                      Elimination arena
+                    </span>
+                    <h1 className="mt-4 bg-gradient-to-br from-fg via-fg to-cold bg-clip-text text-4xl font-black tracking-tight text-transparent sm:text-6xl">
+                      Battle Royale
+                    </h1>
+                    <p className="mt-3 max-w-xl text-sm text-mute sm:text-base">
+                      {settings.brDefaultPlayers} players. {settings.brRounds} rounds. The slowest drop each round —
+                      last one standing takes the crown.
+                    </p>
+                  </div>
+                </motion.div>
 
-              <div className="mt-5 grid gap-3 sm:grid-cols-3">
-                <Fact icon={Users} label="Players" value={String(settings.brDefaultPlayers)} delay={0} />
-                <Fact icon={Timer} label="Rounds" value={String(settings.brRounds)} delay={0.06} />
-                <Fact icon={Shield} label="Round time" value={`${settings.brRoundSeconds}s`} delay={0.12} />
+                <div className="mt-4 grid grid-cols-3 gap-3">
+                  <Fact icon={Users} label="Players" value={String(settings.brDefaultPlayers)} delay={0} />
+                  <Fact icon={Timer} label="Rounds" value={String(settings.brRounds)} delay={0.06} />
+                  <Fact icon={Shield} label="Round time" value={`${settings.brRoundSeconds}s`} delay={0.12} />
+                </div>
+
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.35, delay: 0.15 }}
+                  className="mt-4 rounded-2xl border border-line bg-panel/70 p-5"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <h2 className="text-lg font-bold tracking-tight">Elimination plan</h2>
+                    <span className="text-xs text-mute">slowest drop</span>
+                  </div>
+                  <div className="mt-4 flex flex-wrap items-center gap-2 font-mono text-sm">
+                    <span className="rounded-lg bg-warm/10 px-2.5 py-1.5 font-bold text-warm">
+                      {players.length || settings.brDefaultPlayers}
+                    </span>
+                    {plan.map((drop, i) => {
+                      const remaining = Math.max(
+                        1,
+                        (players.length || settings.brDefaultPlayers) -
+                          plan.slice(0, i + 1).reduce((a, b) => a + b, 0),
+                      )
+                      return (
+                        <motion.span
+                          key={i}
+                          initial={{ opacity: 0, x: -6 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          transition={{ delay: 0.2 + i * 0.08 }}
+                          className="flex items-center gap-2"
+                        >
+                          <span className="text-mute">→</span>
+                          <span className="rounded-lg bg-raise px-2.5 py-1.5 text-dim">
+                            {remaining}
+                            {drop > 0 && <span className="ml-1 text-[10px] text-err">−{drop}</span>}
+                          </span>
+                        </motion.span>
+                      )
+                    })}
+                  </div>
+                </motion.div>
               </div>
 
-              <motion.div
+              <motion.aside
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.35, delay: 0.15 }}
-                className="mt-5 rounded-2xl border border-line bg-panel/70 p-5"
+                transition={{ duration: 0.35, delay: 0.1 }}
+                className="flex min-w-0 flex-col rounded-2xl border border-line bg-panel/70 p-5 lg:sticky lg:top-4 lg:self-start"
               >
                 <div className="flex items-center justify-between gap-3">
-                  <h2 className="text-lg font-bold tracking-tight">Elimination plan</h2>
-                  <span className="text-xs text-mute">slowest drop</span>
+                  <h2 className="flex items-center gap-2 text-lg font-bold tracking-tight">
+                    Lobby
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-ok/30 bg-ok/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-ok">
+                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-ok" />
+                      live
+                    </span>
+                  </h2>
+                  <span className="text-xs text-mute">{players.length} in lobby</span>
                 </div>
-                <div className="mt-4 flex flex-wrap items-center gap-2 font-mono text-sm">
-                  <span className="rounded-lg bg-warm/10 px-2.5 py-1.5 font-bold text-warm">
-                    {players.length || settings.brDefaultPlayers}
-                  </span>
-                  {plan.map((drop, i) => {
-                    const remaining = Math.max(
-                      1,
-                      (players.length || settings.brDefaultPlayers) -
-                        plan.slice(0, i + 1).reduce((a, b) => a + b, 0),
-                    )
-                    return (
-                      <motion.span
-                        key={i}
-                        initial={{ opacity: 0, x: -6 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ delay: 0.2 + i * 0.08 }}
-                        className="flex items-center gap-2"
-                      >
-                        <span className="text-mute">→</span>
-                        <span className="rounded-lg bg-raise px-2.5 py-1.5 text-dim">
-                          {remaining}
-                          {drop > 0 && <span className="ml-1 text-[10px] text-err">−{drop}</span>}
-                        </span>
-                      </motion.span>
-                    )
-                  })}
-                </div>
-              </motion.div>
 
-              <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.35, delay: 0.2 }}
-                className="mt-5 rounded-2xl border border-line bg-panel/70 p-5"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <h2 className="text-lg font-bold tracking-tight">Lobby</h2>
-                  <span className="text-xs text-mute">{players.length} players ready</span>
-                </div>
-                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                <div className="mt-3 max-h-[42vh] space-y-2 overflow-y-auto pr-1 [scrollbar-width:thin]">
                   {players.map((player, i) => (
                     <motion.div
                       key={player.handle}
-                      initial={{ opacity: 0, x: -8 }}
-                      animate={{ opacity: 1, x: 0 }}
+                      initial={{ opacity: 0, x: -8, scale: 0.98 }}
+                      animate={{ opacity: 1, x: 0, scale: 1 }}
                       transition={{ delay: i * 0.05, duration: 0.3 }}
                       className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 ${
                         player.isMe ? 'border-warm/40 bg-warm/5' : 'border-line bg-ink/40'
@@ -366,22 +399,22 @@ export function BattleArena() {
                   ))}
                 </div>
 
-                <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:items-center">
+                <div className="mt-4 border-t border-line pt-4">
                   <motion.button
                     type="button"
                     onClick={start}
                     disabled={!canStart}
                     whileHover={canStart ? { scale: 1.02 } : undefined}
                     whileTap={canStart ? { scale: 0.98 } : undefined}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-cold px-5 py-3 text-sm font-bold text-ink transition-shadow hover:shadow-[0_0_30px_-6px_var(--color-cold)] disabled:cursor-not-allowed disabled:opacity-40"
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-cold px-5 py-3 text-sm font-bold text-ink transition-shadow hover:shadow-[0_0_30px_-6px_var(--color-cold)] disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <Play className="h-4 w-4" />
                     Start Battle Royale
                   </motion.button>
-                  {!canStart && <p className="text-xs text-mute">The lobby needs at least two players.</p>}
+                  {!canStart && <p className="mt-2 text-xs text-mute">The lobby needs at least two players.</p>}
                 </div>
-              </motion.div>
-            </>
+              </motion.aside>
+            </div>
           )}
 
           {phase === 'countdown' && (
@@ -467,29 +500,44 @@ export function BattleArena() {
                 </motion.p>
               )}
 
-              <div className="mt-4 shrink-0 space-y-2">
+              <div className="mt-4 flex shrink-0 items-center gap-3">
+                <div className="flex items-end gap-2 rounded-xl border border-warm/40 bg-warm/10 px-3 py-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-warm">Your place</span>
+                  <span className="tabular font-mono text-2xl font-black leading-none text-warm">
+                    {(trackRows.findIndex((r) => r.player.isMe) + 1) || '—'}
+                  </span>
+                  <span className="font-mono text-sm text-mute">/ {alive.length}</span>
+                </div>
+                <span className="flex items-center gap-2 text-xs text-mute">
+                  <Zap className="h-4 w-4 text-warm" />
+                  Net CPM decides the round.
+                </span>
+                <span className="tabular ml-auto font-mono text-3xl font-bold text-warm">
+                  {engine.live.wpm} <span className="text-xs text-mute">WPM</span>
+                </span>
+              </div>
+
+              {/* Live board: 1st, 2nd, 3rd place called out, rest scroll */}
+              <div className="mt-3 shrink-0">
+                <div className="flex items-center justify-between">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-mute">Live board</p>
+                  <p className="text-[11px] text-mute">scroll to see everyone</p>
+                </div>
+              </div>
+              <div className="mt-2 max-h-[26vh] min-h-0 shrink-0 space-y-2 overflow-y-auto pr-1 [scrollbar-width:thin]">
                 {trackRows.map((row, i) => (
                   <ArenaTrack key={row.player.handle} player={row.player} progress={row.progress} wpm={row.wpm} rank={i + 1} />
                 ))}
               </div>
 
-              <div className="mt-5 flex shrink-0 items-end justify-between border-b border-line pb-4">
-                <span className="flex items-center gap-2 text-sm text-mute">
-                  <Zap className="h-4 w-4 text-warm" />
-                  Net CPM decides the round.
-                </span>
-                <span className="tabular font-mono text-4xl font-bold text-warm">
-                  {engine.live.wpm} <span className="text-sm text-mute">WPM</span>
-                </span>
-              </div>
-
               <TypingStage
-                className="mt-6"
+                className="mt-5"
                 chars={engine.chars}
                 typed={engine.typed}
                 started={engine.started}
                 ghostIndex={ghostIndex}
                 next={engine.chars[engine.index]}
+                keyboardClassName="sticky bottom-0 bg-gradient-to-t from-ink via-ink to-transparent pb-2 pt-4"
               />
             </motion.div>
           )}
@@ -574,14 +622,20 @@ export function BattleArena() {
               <div className="mt-5 flex flex-wrap gap-2">
                 <motion.button
                   type="button"
-                  onClick={restart}
+                  onClick={() => start()}
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
                   className="inline-flex items-center gap-2 rounded-xl bg-warm px-4 py-2.5 text-sm font-bold text-warm-ink"
                 >
                   <Play className="h-4 w-4" />
-                  Back to lobby
+                  Play again
                 </motion.button>
+                <Link
+                  href="/play/battle-royale/result"
+                  className="inline-flex items-center rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-dim transition-colors hover:text-fg"
+                >
+                  Full result
+                </Link>
                 <Link
                   href="/play"
                   className="inline-flex items-center rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-dim transition-colors hover:text-fg"
@@ -606,8 +660,8 @@ export function BattleArena() {
           summary={`${finishWpm} WPM · ${finishAccuracy.toFixed(1)}% accuracy`}
           variant={endReason === 'winner' && winner?.isMe ? 'win' : 'loss'}
           actions={[
-            { label: 'See standings', onClick: () => setEchoOpen(false), variant: 'primary' },
-            { label: 'Back to lobby', onClick: restart },
+            { label: 'Play again', onClick: () => start(), variant: 'primary' },
+            { label: 'Back to lobby', onClick: () => router.push('/play/battle-royale/lobby') },
             { label: 'Play hub', onClick: () => router.push('/play') },
           ]}
           onClose={() => setEchoOpen(false)}

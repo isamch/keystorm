@@ -53,7 +53,7 @@ const PLAY_MODES: PlayMode[] = [
   },
   {
     label: 'Battle Royale',
-    href: '/play/battle-royale',
+    href: '/play/battle-royale/lobby',
     description: 'Survive the elimination rounds',
     icon: Trophy,
     requiresAuth: true,

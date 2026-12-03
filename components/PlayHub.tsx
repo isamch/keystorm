@@ -156,7 +156,7 @@ export function PlayHub() {
 
                 <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3">
                   <Link
-                    href={signedIn ? '/play/battle-royale' : `/login?next=${encodeURIComponent('/play/battle-royale')}`}
+                    href={signedIn ? '/play/battle-royale/lobby' : `/login?next=${encodeURIComponent('/play/battle-royale/lobby')}`}
                     aria-label={signedIn ? 'Play Battle Royale' : 'Log in to play Battle Royale'}
                     className={`inline-flex h-12 items-center gap-3 rounded-xl bg-warm px-5 text-sm font-black text-warm-ink transition-transform hover:-translate-y-0.5 hover:bg-[#ffc04a] active:translate-y-0 motion-reduce:transform-none ${focusRing}`}
                   >

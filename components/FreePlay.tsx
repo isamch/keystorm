@@ -477,6 +477,12 @@ export function FreePlay() {
                     <RefreshCw className="h-3.5 w-3.5" />
                     Restart
                   </button>
+                  <Link
+                    href="/play"
+                    className="inline-flex h-9 items-center gap-2 rounded-lg border border-line px-3 text-xs font-semibold text-mute transition-colors hover:text-fg"
+                  >
+                    Exit
+                  </Link>
                 </div>
               </div>
 
