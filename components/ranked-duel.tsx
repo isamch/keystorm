@@ -4,13 +4,14 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowRight, Clock, Ghost, Lock, Quote, ShieldCheck, User, X } from 'lucide-react'
+import { ArrowRight, Clock, Ghost, Lock, ShieldCheck, User, X } from 'lucide-react'
 
 import { AppFrame } from '@/components/AppFrame'
 import { RunEcho } from '@/components/run-echo'
 import { TypingStage } from '@/components/play/TypingStage'
 import { useLastRun } from '@/app/providers'
 import { completeRun } from '@/lib/complete-run'
+import { playFinishSound, playLoseSound } from '@/lib/sound'
 import { newRunId } from '@/lib/run-id'
 import { useTyping, type RunStats } from '@/hooks/use-typing'
 import { useGuestName, useSession } from '@/lib/session'
@@ -51,6 +52,7 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
   const [oppIndex, setOppIndex] = useState(0)
   const [outcome, setOutcome] = useState<'win' | 'loss' | null>(null)
   const [echoOpen, setEchoOpen] = useState(false)
+  const [endStats, setEndStats] = useState<RunStats | null>(null)
   const [botLevel, setBotLevel] = useState<BotLevel>('medium')
   const raceStart = useRef<number | null>(null)
 
@@ -80,6 +82,7 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
     const myCorrect = Math.round((s.netCpm * s.seconds) / 60)
     const result = forced ?? (myCorrect >= oppIndex ? 'win' : 'loss')
     setOutcome(result)
+    setEndStats(s)
     setPhase('done')
     const run = { mode: 'duel' as const, stats: s, outcome: result, opponent: opp, duration: limit, runId: newRunId() }
     setLast(run)
@@ -88,9 +91,9 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
         .then(setLast)
         .catch(() => {})
     }
-    window.setTimeout(() => {
-      router.push('/play/result')
-    }, 1400)
+    if (s.accuracy > 60) playFinishSound()
+    else playLoseSound()
+    setEchoOpen(true)
   }
 
   const engine = useTyping(setup.text, {
@@ -197,6 +200,7 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
     setCount(3)
     setOppIndex(0)
     setOutcome(null)
+    setEndStats(null)
     setEchoOpen(false)
     setPhase('searching')
   }
@@ -285,37 +289,30 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
               ghostIndex={oppIndex}
               next={racing ? engine.chars[engine.index] : undefined}
               showKeyboard={phase !== 'done'}
-              overlay={
-                <AnimatePresence>
-                  {phase === 'done' && outcome && (
-                    <motion.div
-                      initial={{ opacity: 0, scale: 0.96 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
-                      className="absolute inset-0 grid place-items-center gap-5 bg-ink/85"
-                    >
-                      <p className={`text-5xl font-black tracking-tight ${outcome === 'win' ? 'text-warm' : 'text-cold'}`}>
-                        {outcome === 'win' ? 'You win' : `${opp.handle} wins`}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setEchoOpen(true)}
-                        className="inline-flex items-center gap-2 rounded-lg border border-line bg-panel/80 px-4 py-2 text-sm font-semibold text-dim transition-colors hover:text-fg"
-                      >
-                        <Quote className="h-4 w-4" />
-                        What you typed
-                      </button>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              }
             />
 
-            {phase === 'done' && echoOpen && (
+            {phase === 'done' && echoOpen && endStats && (
               <RunEcho
-                title={outcome === 'win' ? 'Victory!' : 'Race finished'}
-                summary={`${engine.live.wpm} WPM · ${engine.live.accuracy.toFixed(1)}% accuracy`}
-                onClose={() => setEchoOpen(false)}
+                title={
+                  endStats.accuracy > 60
+                    ? outcome === 'win'
+                      ? 'Victory!'
+                      : 'Race finished'
+                    : 'Not quite — keep going'
+                }
+                summary={`${endStats.wpm} WPM · ${endStats.accuracy.toFixed(1)}% accuracy`}
+                variant={endStats.accuracy > 60 ? 'win' : 'loss'}
+                onClose={() => {
+                  setEchoOpen(false)
+                  if (endStats.accuracy > 60) {
+                    router.push('/play/result')
+                  } else {
+                    engine.reset()
+                    setOutcome(null)
+                    setEndStats(null)
+                    setPhase('lobby')
+                  }
+                }}
               />
             )}
 

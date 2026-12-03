@@ -155,3 +155,29 @@ export function playRewardSound() {
   if (!loadUserSettings().finishSounds) return
   playSample('reward-notify', 0.9)
 }
+
+/** A short descending "aww" for runs that miss the accuracy gate. */
+export function playLoseSound() {
+  if (!loadUserSettings().finishSounds) return
+  const ctx = audio()
+  const out = master
+  if (!ctx || !out) return
+
+  const now = ctx.currentTime
+  const notes = [392, 329.63, 261.63]
+  notes.forEach((freq, i) => {
+    const start = now + i * 0.17
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
+    osc.type = 'triangle'
+    osc.frequency.setValueAtTime(freq, start)
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.92, start + 0.26)
+    gain.gain.setValueAtTime(0.0001, start)
+    gain.gain.exponentialRampToValueAtTime(0.16, start + 0.02)
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.3)
+    osc.connect(gain)
+    gain.connect(out)
+    osc.start(start)
+    osc.stop(start + 0.34)
+  })
+}

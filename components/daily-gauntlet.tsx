@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, Check, Copy, Ghost, History, Lock, Quote, RotateCcw, Sparkles, Swords } from 'lucide-react'
+import { ArrowRight, Check, Copy, Ghost, History, Lock, Quote, RotateCcw, Swords } from 'lucide-react'
 
 import { AppFrame } from '@/components/AppFrame'
-import { CurrencyBadge, DiamondIcon, SparkIcon } from '@/components/economy/currency'
+import { CurrencyBadge } from '@/components/economy/currency'
 import { Keyboard } from '@/components/Keyboard'
 import { RunEcho } from '@/components/run-echo'
 import { TypingText } from '@/components/TypingText'
@@ -13,7 +13,7 @@ import { shareText } from '@/components/ShareCard'
 import { useLastRun } from '@/app/providers'
 import { completeRun } from '@/lib/complete-run'
 import { randomDailyText } from '@/lib/daily-texts'
-import { playFinishSound, playRewardSound } from '@/lib/sound'
+import { playFinishSound, playLoseSound } from '@/lib/sound'
 import { newRunId } from '@/lib/run-id'
 import type { LastRun, RunReward } from '@/lib/types'
 import { useTyping, type RunStats } from '@/hooks/use-typing'
@@ -44,11 +44,12 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
   const [text, setText] = useState(() => randomDailyText(initialLang))
   const [result, setResult] = useState<RunStats | null>(null)
   const [reward, setReward] = useState<RunReward | null>(null)
-  const [rewardOpen, setRewardOpen] = useState(false)
   const [echoOpen, setEchoOpen] = useState(false)
+  const [finishReady, setFinishReady] = useState(false)
   const [runs, setRuns] = useState(attemptsUsed)
   const [best, setBest] = useState<number | null>(null)
   const resultRef = useRef<HTMLDivElement>(null)
+  const echoOpenedRef = useRef(false)
 
   const storageKey = `keystorm:daily:${data.meta.number}`
 
@@ -73,8 +74,9 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
       setResult(s)
       setReward(null)
       setRuns(nextRuns)
-      playFinishSound()
       setBest(nextBest)
+      echoOpenedRef.current = false
+      setFinishReady(guest)
       const run: LastRun = { mode: 'daily', stats: s, runId: newRunId() }
       setLast(run)
       if (!guest) {
@@ -82,12 +84,9 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
           .then((completed) => {
             setLast(completed)
             setReward(completed.reward ?? null)
-            if (completed.reward?.awarded) {
-              setRewardOpen(true)
-              playRewardSound()
-            }
           })
           .catch(() => {})
+          .finally(() => setFinishReady(true))
       }
       try {
         window.localStorage.setItem(storageKey, JSON.stringify({ used: nextRuns, best: nextBest }))
@@ -96,17 +95,19 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
   })
 
   useEffect(() => {
-    if (result && !rewardOpen) {
-      const t = window.setTimeout(() => setEchoOpen(true), 600)
-      return () => window.clearTimeout(t)
-    }
-  }, [result, rewardOpen])
+    if (!result || !finishReady || echoOpenedRef.current) return
+    echoOpenedRef.current = true
+    if (result.accuracy > 60) playFinishSound()
+    else playLoseSound()
+    setEchoOpen(true)
+  }, [result, finishReady])
 
   const restart = () => {
     setResult(null)
     setReward(null)
-    setRewardOpen(false)
     setEchoOpen(false)
+    setFinishReady(false)
+    echoOpenedRef.current = false
     setText((current) => randomDailyText(lang, current))
     engine.reset()
   }
@@ -116,8 +117,9 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
     setBest(null)
     setResult(null)
     setReward(null)
-    setRewardOpen(false)
     setEchoOpen(false)
+    setFinishReady(false)
+    echoOpenedRef.current = false
     setText((current) => randomDailyText(lang, current))
     try {
       window.localStorage.removeItem(storageKey)
@@ -131,10 +133,6 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
 
   useEffect(() => {
     const onEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && rewardOpen) {
-        setRewardOpen(false)
-        return
-      }
       if (e.key === 'Escape' && engine.started && !result) {
         e.preventDefault()
         restart()
@@ -179,8 +177,9 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
                       setText((current) => randomDailyText(l.id, current))
                       setResult(null)
                       setReward(null)
-                      setRewardOpen(false)
                       setEchoOpen(false)
+                      setFinishReady(false)
+                      echoOpenedRef.current = false
                     }}
                     className={`whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold transition-colors duration-150 ease-out sm:text-sm ${
                       l.id === 'ar' ? 'font-arabic' : ''
@@ -329,93 +328,16 @@ export function DailyGauntlet({ data, guest = false, initialLang = 'en', attempt
 
       {result && echoOpen && (
         <RunEcho
-          title="Gauntlet complete!"
+          title={result.accuracy > 60 ? 'Gauntlet complete!' : 'Not quite — keep going'}
           summary={`${result.wpm} WPM · ${result.accuracy.toFixed(1)}% accuracy`}
+          variant={result.accuracy > 60 ? 'win' : 'loss'}
+          reward={
+            result.accuracy > 60 && reward?.awarded ? { sparks: reward.sparks, diamonds: reward.diamonds } : null
+          }
           onClose={() => setEchoOpen(false)}
         />
       )}
 
-      {rewardOpen && reward?.awarded && (
-        <div
-          className="fixed inset-0 z-50 grid place-items-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="daily-reward-title"
-        >
-          <div className="reward-pop relative w-full max-w-[370px] overflow-hidden rounded-[30px] border border-warm/35 bg-panel text-center shadow-[0_28px_90px_-24px_rgba(255,176,32,0.65)]">
-            <div className="pointer-events-none absolute -left-20 -top-24 h-56 w-56 rounded-full bg-warm/20 blur-3xl" />
-            <div className="pointer-events-none absolute -right-24 top-1/3 h-52 w-52 rounded-full bg-cold/15 blur-3xl" />
-            <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-warm/80 to-transparent" />
-            <span className="reward-spark pointer-events-none absolute left-8 top-10 h-1.5 w-1.5 rounded-full bg-warm/80" />
-            <span
-              className="reward-spark pointer-events-none absolute right-10 top-16 h-1 w-1 rounded-full bg-cold/80"
-              style={{ animationDelay: '0.4s' }}
-            />
-            <span
-              className="reward-spark pointer-events-none absolute bottom-24 left-12 h-1 w-1 rounded-full bg-warm/60"
-              style={{ animationDelay: '0.9s' }}
-            />
-
-            <div className="relative p-6 sm:p-7">
-              <div className="mx-auto grid h-16 w-16 place-items-center rounded-[22px] bg-gradient-to-br from-warm to-[#ff7a00] text-warm-ink shadow-[0_0_46px_rgba(255,176,32,0.5)]">
-                <Sparkles className="h-8 w-8" />
-              </div>
-              <p className="mt-4 text-[10px] font-bold uppercase tracking-[0.28em] text-warm">Daily reward</p>
-              <h2 id="daily-reward-title" className="mt-1 text-3xl font-black tracking-tight">
-                Run complete
-              </h2>
-              <p className="mt-2 text-sm text-mute">
-                Gauntlet #{data.meta.number} · paid from your result
-              </p>
-
-              <div className="mt-5 grid grid-cols-2 gap-2">
-                <div className="rounded-2xl border border-warm/25 bg-warm/[0.07] px-3 py-3 text-left">
-                  <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-warm/90">
-                    <SparkIcon className="h-3.5 w-3.5" /> Sparks
-                  </span>
-                  <p className="mt-1 font-mono text-2xl font-black text-warm">+{reward.sparks}</p>
-                </div>
-                {reward.diamonds > 0 ? (
-                  <div className="rounded-2xl border border-cold/25 bg-cold/[0.07] px-3 py-3 text-left">
-                    <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-cold/90">
-                      <DiamondIcon className="h-3.5 w-3.5" /> Diamonds
-                    </span>
-                    <p className="mt-1 font-mono text-2xl font-black text-cold">+{reward.diamonds}</p>
-                  </div>
-                ) : (
-                  <div className="rounded-2xl border border-line bg-raise/40 px-3 py-3 text-left">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-mute">Accuracy</span>
-                    <p className="mt-1 font-mono text-2xl font-black text-fg">{result?.accuracy.toFixed(1) ?? '0.0'}%</p>
-                  </div>
-                )}
-              </div>
-
-              <div className="mt-3 flex items-center justify-center gap-3 rounded-xl border border-line/80 bg-raise/45 px-3 py-2 font-mono text-[11px] text-mute">
-                <span>
-                  <strong className="text-fg">{result?.wpm ?? 0}</strong> WPM
-                </span>
-                <span className="h-3 w-px bg-line" />
-                <span>
-                  <strong className="text-fg">{result?.accuracy.toFixed(1) ?? '0.0'}%</strong> acc
-                </span>
-                <span className="h-3 w-px bg-line" />
-                <span className="inline-flex items-center gap-1 text-ok">
-                  <Check className="h-3 w-3" /> Paid
-                </span>
-              </div>
-
-              <button
-                type="button"
-                autoFocus
-                onClick={() => setRewardOpen(false)}
-                className="mt-5 w-full rounded-xl bg-gradient-to-r from-warm to-[#ff8a00] px-4 py-3.5 text-sm font-black text-warm-ink shadow-[0_10px_30px_-10px_rgba(255,176,32,0.7)] transition-transform duration-100 ease-out active:scale-[0.98]"
-              >
-                OK
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </AppFrame>
   )
 }
