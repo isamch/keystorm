@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeft, Crown, Flame, Play, Radio, Shield, Timer, Trophy, Users, Zap } from 'lucide-react'
 
@@ -26,16 +26,23 @@ import {
 type Phase = 'lobby' | 'countdown' | 'racing' | 'roundEnd' | 'done'
 type RoundResult = { scores: Record<string, number>; eliminated: string[]; players: ArenaPlayer[] }
 
+const PHASES: Phase[] = ['lobby', 'countdown', 'racing', 'roundEnd', 'done']
+
 export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const guestQuery = searchParams.get('guest') === '1'
+  const initialPhase: Phase =
+    forceLobby && !guestQuery ? 'lobby' : (PHASES.find((p) => p === searchParams.get('phase')) ?? 'lobby')
   const { settings } = useGameSettings()
   const { session, ready } = useSession()
   const { setLast: setGlobalLast } = useLastRun()
-  const signedIn = Boolean(session)
-  const myHandle = session?.handle ?? 'Player'
+  const guestPreview = searchParams.get('guest') === '1'
+  const signedIn = Boolean(session) || guestPreview
+  const myHandle = session?.handle ?? (guestPreview ? 'Guest' : 'Player')
   const [players, setPlayers] = useState<ArenaPlayer[]>([])
   const [alive, setAlive] = useState<ArenaPlayer[]>([])
-  const [phase, setPhase] = useState<Phase>('lobby')
+  const [phase, setPhase] = useState<Phase>(initialPhase)
   const [round, setRound] = useState(0)
   const [text, setText] = useState(ARENA_TEXTS[0])
   const [last, setLast] = useState<RoundResult>({ scores: {}, eliminated: [], players: [] })
@@ -55,14 +62,27 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
     [players.length, settings.brDefaultPlayers, settings.brRounds],
   )
 
+  // Reflect the current phase in the URL so each step is a shareable/back-safe route.
   useEffect(() => {
-    if (phase !== 'lobby') return
+    const onLobbyPath = forceLobby || guestPreview
+    if (onLobbyPath && phase === 'lobby' && !searchParams.get('phase')) return
+    const params = new URLSearchParams(Array.from(searchParams.entries()))
+    if (phase === 'lobby') params.delete('phase')
+    else params.set('phase', phase)
+    const query = params.toString()
+    const base = onLobbyPath ? '/play/battle-royale/lobby' : '/play/battle-royale'
+    router.replace(`${base}${query ? `?${query}` : ''}`, { scroll: false })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase])
+
+  useEffect(() => {
+    if (players.length) return
     const next = buildArenaPlayers(settings).map((player) =>
       player.isMe ? { ...player, handle: myHandle, flag: signedIn ? player.flag : 'GU' } : player,
     )
     setPlayers(next)
     setAlive(next)
-  }, [phase, settings, myHandle, signedIn])
+  }, [players.length, settings, myHandle, signedIn])
 
   const engine = useTyping(text, {
     enabled: phase === 'racing' && alive.some((p) => p.isMe),
@@ -171,7 +191,7 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
   }, [engine.finished, phase, alive, myScore, plan, round, settings.brRounds])
 
   const start = () => {
-    if (forceLobby) {
+    if (forceLobby && !guestPreview) {
       router.push('/play/battle-royale')
       return
     }
@@ -257,9 +277,17 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
 
   return (
     <AppFrame active="play" quiet={phase === 'racing'}>
-      <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <div className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col px-5 py-8 sm:px-8 sm:py-12">
-          <div className="mb-4 flex shrink-0 items-center justify-between gap-3">
+      <main
+        className={`flex min-h-0 flex-1 flex-col ${
+          phase === 'racing' ? 'overflow-hidden' : 'overflow-y-auto'
+        }`}
+      >
+        <div
+          className={`mx-auto flex min-h-0 w-full flex-1 flex-col px-5 sm:px-8 ${
+            phase === 'racing' ? 'max-w-6xl py-3 sm:py-4' : 'max-w-4xl py-8 sm:py-12'
+          }`}
+        >
+          <div className={`flex shrink-0 items-center justify-between gap-3 ${phase === 'racing' ? 'mb-2' : 'mb-4'}`}>
             <Link
               href={phase === 'lobby' ? '/play' : '/play/battle-royale/lobby'}
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-mute transition-colors hover:text-fg"
@@ -470,75 +498,76 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ duration: 0.25 }}
-              className="flex flex-1 flex-col"
+              className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_auto] gap-3 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-1 lg:gap-4"
             >
-              <div className="flex flex-wrap items-end justify-between gap-3 border-b border-line pb-4">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-cold">
-                    Round {round + 1}/{settings.brRounds} · {alive.length} alive
-                  </p>
-                  <p className="mt-1 text-sm text-mute">
-                    Slowest {plan[round] ?? 0} eliminated · same text for all
-                  </p>
+              <div className="flex min-h-0 flex-col">
+                <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-cold">
+                      Round {round + 1}/{settings.brRounds} · {alive.length} alive
+                    </p>
+                    <p className="mt-0.5 text-sm text-mute">Slowest {plan[round] ?? 0} eliminated · same text for all</p>
+                  </div>
+                  <div className="flex items-center gap-2 rounded-full border border-line bg-panel/70 px-3 py-1.5">
+                    <Timer className="h-4 w-4 text-cold" />
+                    <span className="tabular font-mono text-lg font-bold text-fg">
+                      {Math.max(0, settings.brRoundSeconds - engine.elapsed).toFixed(0)}
+                    </span>
+                    <span className="text-xs text-mute">s</span>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2 rounded-full border border-line bg-panel/70 px-3 py-1.5">
-                  <Timer className="h-4 w-4 text-cold" />
-                  <span className="tabular font-mono text-lg font-bold text-fg">
-                    {Math.max(0, settings.brRoundSeconds - engine.elapsed).toFixed(0)}
+
+                {!meAlive && (
+                  <motion.p
+                    initial={{ opacity: 0, y: -6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="mt-2 shrink-0 rounded-lg border border-err/30 bg-err/10 px-3 py-2 text-xs text-err"
+                  >
+                    You were eliminated. Keep going to see the winner.
+                  </motion.p>
+                )}
+
+                <div className="mt-2 flex shrink-0 items-center gap-3">
+                  <div className="flex items-end gap-1.5 rounded-lg border border-warm/40 bg-warm/10 px-2.5 py-1.5">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-warm">Place</span>
+                    <span className="tabular font-mono text-xl font-black leading-none text-warm">
+                      {(trackRows.findIndex((r) => r.player.isMe) + 1) || '—'}
+                    </span>
+                    <span className="font-mono text-xs text-mute">/ {alive.length}</span>
+                  </div>
+                  <span className="flex items-center gap-1.5 text-xs text-mute">
+                    <Zap className="h-3.5 w-3.5 text-warm" />
+                    Net CPM decides
                   </span>
-                  <span className="text-xs text-mute">s</span>
-                </div>
-              </div>
-
-              {!meAlive && (
-                <motion.p
-                  initial={{ opacity: 0, y: -6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="mt-4 rounded-xl border border-err/30 bg-err/10 px-4 py-3 text-sm text-err"
-                >
-                  You were eliminated. Finish the mock race to see the winner.
-                </motion.p>
-              )}
-
-              <div className="mt-4 flex shrink-0 items-center gap-3">
-                <div className="flex items-end gap-2 rounded-xl border border-warm/40 bg-warm/10 px-3 py-2">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-warm">Your place</span>
-                  <span className="tabular font-mono text-2xl font-black leading-none text-warm">
-                    {(trackRows.findIndex((r) => r.player.isMe) + 1) || '—'}
+                  <span className="tabular ml-auto font-mono text-2xl font-bold text-warm">
+                    {engine.live.wpm} <span className="text-[10px] text-mute">WPM</span>
                   </span>
-                  <span className="font-mono text-sm text-mute">/ {alive.length}</span>
                 </div>
-                <span className="flex items-center gap-2 text-xs text-mute">
-                  <Zap className="h-4 w-4 text-warm" />
-                  Net CPM decides the round.
-                </span>
-                <span className="tabular ml-auto font-mono text-3xl font-bold text-warm">
-                  {engine.live.wpm} <span className="text-xs text-mute">WPM</span>
-                </span>
+
+                <TypingStage
+                  className="mt-2 min-h-0 flex-1"
+                  chars={engine.chars}
+                  typed={engine.typed}
+                  started={engine.started}
+                  ghostIndex={ghostIndex}
+                  next={engine.chars[engine.index]}
+                />
               </div>
 
-              {/* Live board: 1st, 2nd, 3rd place called out, rest scroll */}
-              <div className="mt-3 shrink-0">
-                <div className="flex items-center justify-between">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-mute">Live board</p>
-                  <p className="text-[11px] text-mute">scroll to see everyone</p>
+              <aside className="flex max-h-[24vh] min-h-0 flex-col rounded-2xl border border-line bg-panel/60 p-3 lg:max-h-none">
+                <div className="flex shrink-0 items-center justify-between gap-2 pb-2">
+                  <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-mute">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-cold" />
+                    Live positions
+                  </p>
+                  <span className="text-[11px] text-mute">{alive.length} racing</span>
                 </div>
-              </div>
-              <div className="mt-2 max-h-[26vh] min-h-0 shrink-0 space-y-2 overflow-y-auto pr-1 [scrollbar-width:thin]">
-                {trackRows.map((row, i) => (
-                  <ArenaTrack key={row.player.handle} player={row.player} progress={row.progress} wpm={row.wpm} rank={i + 1} />
-                ))}
-              </div>
-
-              <TypingStage
-                className="mt-5"
-                chars={engine.chars}
-                typed={engine.typed}
-                started={engine.started}
-                ghostIndex={ghostIndex}
-                next={engine.chars[engine.index]}
-                keyboardClassName="sticky bottom-0 bg-gradient-to-t from-ink via-ink to-transparent pb-2 pt-4"
-              />
+                <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1 [scrollbar-width:thin]">
+                  {trackRows.map((row, i) => (
+                    <ArenaTrack key={row.player.handle} player={row.player} progress={row.progress} wpm={row.wpm} rank={i + 1} />
+                  ))}
+                </div>
+              </aside>
             </motion.div>
           )}
 
