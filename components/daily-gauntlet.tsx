@@ -159,46 +159,46 @@ export function DailyGauntlet({
         <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-5 py-5 sm:px-8 sm:py-8">
           {/* Heading group */}
           <div className="flex shrink-0 flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-              <div className="min-w-0">
-                <h1 className="text-2xl font-black tracking-tight sm:text-3xl">
-                  Daily Gauntlet <span className="text-warm">#{data.meta.number}</span>
-                </h1>
-                <p className="mt-1.5 text-xs text-mute sm:text-sm">
-                  {data.meta.weekday} · {data.meta.kind} · a fresh short text every run ·{' '}
-                  <span className="tabular text-dim">{data.meta.playersToday.toLocaleString('en-US')}</span> players today
-                </p>
-              </div>
-              <div
-                className="flex max-w-full shrink-0 overflow-x-auto rounded-lg border border-line p-0.5"
-                role="tablist"
-                aria-label="Language"
-              >
-                {data.langs.map((l) => (
-                  <button
-                    key={l.id}
-                    role="tab"
-                    aria-selected={lang === l.id}
-                    onClick={() => {
-                      setLang(l.id)
-                      setText((current) => randomDailyText(l.id, current))
-                      setResult(null)
-                      setReward(null)
-                      setEchoOpen(false)
-                      setFinishReady(false)
-                      echoOpenedRef.current = false
-                    }}
-                    className={`whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold transition-colors duration-150 ease-out sm:text-sm ${
-                      l.id === 'ar' ? 'font-arabic' : ''
-                    } ${lang === l.id ? 'bg-fg text-ink' : 'text-mute hover:text-fg'} ${
-                      racing ? 'pointer-events-none opacity-40' : ''
-                    }`}
-                    disabled={racing}
-                  >
-                    {l.native}
-                  </button>
-                ))}
-              </div>
+            <div className="min-w-0">
+              <h1 className="text-2xl font-black tracking-tight sm:text-3xl">
+                Daily Gauntlet <span className="text-warm">#{data.meta.number}</span>
+              </h1>
+              <p className="mt-1.5 text-xs text-mute sm:text-sm">
+                {data.meta.weekday} · {data.meta.kind} · a fresh short text every run ·{' '}
+                <span className="tabular text-dim">{data.meta.playersToday.toLocaleString('en-US')}</span> players today
+              </p>
             </div>
+            <div
+              className="flex max-w-full shrink-0 overflow-x-auto rounded-lg border border-line p-0.5"
+              role="tablist"
+              aria-label="Language"
+            >
+              {data.langs.map((l) => (
+                <button
+                  key={l.id}
+                  role="tab"
+                  aria-selected={lang === l.id}
+                  onClick={() => {
+                    setLang(l.id)
+                    setText((current) => randomDailyText(l.id, current))
+                    setResult(null)
+                    setReward(null)
+                    setEchoOpen(false)
+                    setFinishReady(false)
+                    echoOpenedRef.current = false
+                  }}
+                  className={`whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold transition-colors duration-150 ease-out sm:text-sm ${
+                    l.id === 'ar' ? 'font-arabic' : ''
+                  } ${lang === l.id ? 'bg-fg text-ink' : 'text-mute hover:text-fg'} ${
+                    racing ? 'pointer-events-none opacity-40' : ''
+                  }`}
+                  disabled={racing}
+                >
+                  {l.native}
+                </button>
+              ))}
+            </div>
+          </div>
 
           {/* Live readout */}
           <div className="mt-5 flex shrink-0 items-end justify-between gap-6 border-b border-line pb-3 sm:mt-6">
@@ -336,11 +336,23 @@ export function DailyGauntlet({
 
       {result && echoOpen && (
         <RunEcho
-          title={result.accuracy > 60 ? 'Gauntlet complete!' : 'Not quite — keep going'}
-          summary={`${result.wpm} WPM · ${result.accuracy.toFixed(1)}% accuracy`}
+          title={result.accuracy > 60 ? 'Gauntlet complete!' : 'Keep going'}
+          summary={
+            result.accuracy > 60
+              ? `${result.wpm} WPM · ${result.accuracy.toFixed(1)}% accuracy`
+              : `${result.wpm} WPM · ${result.accuracy.toFixed(1)}% — under 60%, slow down a little`
+          }
           variant={result.accuracy > 60 ? 'win' : 'loss'}
           reward={
             result.accuracy > 60 && reward?.awarded ? { sparks: reward.sparks, diamonds: reward.diamonds } : null
+          }
+          actions={
+            left > 0
+              ? [
+                  { label: 'Try again', onClick: restart, variant: 'primary' },
+                  { label: 'Full result', onClick: () => router.push('/play/result') },
+                ]
+              : [{ label: 'Full result', onClick: () => router.push('/play/result'), variant: 'primary' }]
           }
           onClose={() => setEchoOpen(false)}
         />

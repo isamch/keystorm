@@ -9,38 +9,45 @@ export type RunRewardDisplay = {
   diamonds: number
 }
 
+export type RunEchoAction = {
+  label: string
+  onClick: () => void
+  variant?: 'primary' | 'secondary'
+}
+
 type Props = {
-  /** Congratulation line, e.g. "Run complete!" */
+  /** Headline, e.g. "Run complete!" or "Victory!" */
   title?: string
   /** Small stat summary shown under the title. */
   summary?: string
   /** Optional sparks/diamonds earned this run. */
   reward?: RunRewardDisplay | null
-  /** Win celebrates; loss shows the softer "keep going" treatment. */
+  /** Win celebrates; loss keeps the calm "keep going" tone. */
   variant?: 'win' | 'loss'
-  /** Override the primary button label. */
-  cta?: string
+  /** Primary/secondary buttons. Falls back to a single "Continue" button. */
+  actions?: RunEchoAction[]
   onClose: () => void
 }
 
 /**
- * The single finish popup shown when a run ends.
- * Dismissed with the OK button, Enter, Esc or a backdrop click.
+ * Compact, non-blocking finish card. It sits toward the bottom of the screen so
+ * the real result stays visible behind it. Closed with a button, Esc or a tap
+ * on the backdrop.
  */
-export function RunEcho({ title, summary, reward, variant = 'win', cta, onClose }: Props) {
+export function RunEcho({ title, summary, reward, variant = 'win', actions, onClose }: Props) {
   const [closing, setClosing] = useState(false)
-  const okRef = useRef<HTMLButtonElement>(null)
+  const primaryRef = useRef<HTMLButtonElement>(null)
   const win = variant === 'win'
 
   const close = () => {
     setClosing(true)
-    window.setTimeout(onClose, 220)
+    window.setTimeout(onClose, 180)
   }
 
   useEffect(() => {
-    okRef.current?.focus()
+    primaryRef.current?.focus()
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' || e.key === 'Enter') {
+      if (e.key === 'Escape') {
         e.preventDefault()
         close()
       }
@@ -51,97 +58,115 @@ export function RunEcho({ title, summary, reward, variant = 'win', cta, onClose 
   }, [])
 
   const hasReward = Boolean(reward && (reward.sparks > 0 || reward.diamonds > 0))
-  const heading = title ?? (win ? 'Run complete!' : 'Not quite — keep going')
+  const heading = title ?? (win ? 'Run complete!' : 'Keep going')
+  const buttons: RunEchoAction[] = actions?.length
+    ? actions
+    : [{ label: 'Continue', onClick: close, variant: 'primary' }]
+
+  let primaryAssigned = false
 
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: closing ? 0 : 1 }}
-      transition={{ duration: 0.18 }}
-      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-[radial-gradient(60%_60%_at_50%_45%,rgba(255,176,32,0.28),rgba(11,12,14,0.4)_70%)] p-4"
+      transition={{ duration: 0.16 }}
+      className="pointer-events-none fixed inset-0 z-50 flex items-end justify-center px-3 pb-3 sm:px-4 sm:pb-5"
       onClick={close}
+      role="presentation"
     >
       <motion.div
-        initial={{ opacity: 0, scale: 0.94, y: 16 }}
-        animate={closing ? { opacity: 0, scale: 0.96 } : { opacity: 1, scale: 1, y: 0 }}
-        transition={{ duration: 0.26, ease: [0.23, 1, 0.32, 1] }}
+        initial={{ opacity: 0, y: 28, scale: 0.97 }}
+        animate={closing ? { opacity: 0, y: 20, scale: 0.98 } : { opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
-        aria-modal="true"
+        aria-modal="false"
         aria-labelledby="run-echo-title"
-        className={`relative my-auto w-full max-w-lg overflow-hidden rounded-3xl border bg-panel text-center ${
+        className={`pointer-events-auto relative w-full max-w-md overflow-hidden rounded-2xl border bg-panel/95 backdrop-blur-xl ${
           win
-            ? 'border-warm/40 shadow-[0_0_60px_-6px_rgba(255,176,32,0.45),0_30px_90px_-30px_rgba(0,0,0,0.75)]'
-            : 'border-err/40 shadow-[0_0_60px_-6px_rgba(255,90,95,0.35),0_30px_90px_-30px_rgba(0,0,0,0.75)]'
+            ? 'border-warm/40 shadow-[0_0_50px_-10px_rgba(255,176,32,0.4),0_20px_60px_-24px_rgba(0,0,0,0.8)]'
+            : 'border-line shadow-[0_20px_60px_-24px_rgba(0,0,0,0.8)]'
         }`}
       >
         <div
-          className={`pointer-events-none absolute -left-16 -top-20 h-56 w-56 rounded-full blur-3xl ${
-            win ? 'bg-warm/20' : 'bg-err/15'
+          className={`pointer-events-none absolute -left-12 -top-16 h-40 w-40 rounded-full blur-3xl ${
+            win ? 'bg-warm/20' : 'bg-cold/10'
           }`}
         />
-        <div className="pointer-events-none absolute -right-20 top-1/3 h-52 w-52 rounded-full bg-ok/10 blur-3xl" />
         <div
           className={`pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent to-transparent ${
-            win ? 'via-warm/80' : 'via-err/80'
+            win ? 'via-warm/80' : 'via-line'
           }`}
         />
-
         {win && (
-          <>
-            <span className="reward-spark pointer-events-none absolute left-10 top-12 h-1.5 w-1.5 rounded-full bg-warm/80" />
-            <span
-              className="reward-spark pointer-events-none absolute right-12 top-20 h-1 w-1 rounded-full bg-cold/80"
-              style={{ animationDelay: '0.4s' }}
-            />
-            <span
-              className="reward-spark pointer-events-none absolute bottom-24 left-14 h-1 w-1 rounded-full bg-warm/60"
-              style={{ animationDelay: '0.9s' }}
-            />
-          </>
+          <span
+            className="reward-spark pointer-events-none absolute right-6 top-5 h-1.5 w-1.5 rounded-full bg-warm/80"
+            aria-hidden
+          />
         )}
 
-        <div className="relative p-6 sm:p-7">
-          <div
-            className={`mx-auto grid h-16 w-16 place-items-center rounded-[22px] text-warm-ink ${
+        <div className="relative flex items-start gap-3 p-4 sm:p-5">
+          <span
+            className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-lg font-black text-warm-ink ${
               win
-                ? 'bg-gradient-to-br from-warm to-[#ff7a00] shadow-[0_0_46px_rgba(255,176,32,0.5)]'
-                : 'bg-gradient-to-br from-err to-[#b9383c] shadow-[0_0_46px_rgba(255,90,95,0.4)]'
+                ? 'bg-gradient-to-br from-warm to-[#ff7a00] shadow-[0_0_30px_rgba(255,176,32,0.45)]'
+                : 'bg-gradient-to-br from-cold to-[#2b9cff] shadow-[0_0_24px_rgba(61,156,255,0.3)]'
             }`}
           >
-            <span className="text-3xl font-black">{win ? '✓' : '!'}</span>
+            {win ? '✓' : '→'}
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 id="run-echo-title" className="text-lg font-black leading-tight tracking-tight">
+              {heading}
+            </h2>
+            {summary && <p className="mt-0.5 text-xs text-mute">{summary}</p>}
+            {hasReward && reward && (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                {reward.sparks > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-warm/30 bg-warm/10 px-2 py-0.5 text-xs font-bold text-warm">
+                    <SparkIcon className="h-3.5 w-3.5" /> +{reward.sparks}
+                  </span>
+                )}
+                {reward.diamonds > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-cold/30 bg-cold/10 px-2 py-0.5 text-xs font-bold text-cold">
+                    <DiamondIcon className="h-3.5 w-3.5" /> +{reward.diamonds}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
-          <h2 id="run-echo-title" className="mt-4 text-2xl font-black tracking-tight sm:text-3xl">
-            {heading}
-          </h2>
-          {summary && <p className="mt-1.5 text-sm text-mute">{summary}</p>}
+        </div>
 
-          {hasReward && reward && (
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-              {reward.sparks > 0 && (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-warm/30 bg-warm/10 px-3 py-1 text-sm font-bold text-warm">
-                  <SparkIcon className="h-4 w-4" /> +{reward.sparks} sparks
-                </span>
-              )}
-              {reward.diamonds > 0 && (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-cold/30 bg-cold/10 px-3 py-1 text-sm font-bold text-cold">
-                  <DiamondIcon className="h-4 w-4" /> +{reward.diamonds} diamonds
-                </span>
-              )}
-            </div>
-          )}
-
+        <div className="relative flex gap-2 px-4 pb-4 sm:px-5 sm:pb-5">
+          {buttons.map((action, i) => {
+            const isPrimary = action.variant ? action.variant === 'primary' : !primaryAssigned
+            if (isPrimary) primaryAssigned = true
+            return (
+              <button
+                key={`${action.label}-${i}`}
+                ref={isPrimary ? primaryRef : undefined}
+                type="button"
+                onClick={() => {
+                  close()
+                  action.onClick()
+                }}
+                className={`flex-1 rounded-xl px-4 py-2.5 text-sm font-bold transition-transform duration-100 ease-out active:scale-[0.98] ${
+                  isPrimary
+                    ? 'bg-gradient-to-r from-warm to-[#ff8a00] text-warm-ink shadow-[0_8px_24px_-10px_rgba(255,176,32,0.7)]'
+                    : 'border border-line bg-raise text-dim hover:text-fg'
+                }`}
+              >
+                {action.label}
+              </button>
+            )
+          })}
           <button
-            ref={okRef}
             type="button"
             onClick={close}
-            className={`mt-5 w-full rounded-xl px-4 py-3.5 text-sm font-black text-warm-ink transition-transform duration-100 ease-out active:scale-[0.98] ${
-              win
-                ? 'bg-gradient-to-r from-warm to-[#ff8a00] shadow-[0_10px_30px_-10px_rgba(255,176,32,0.7)]'
-                : 'bg-gradient-to-r from-err to-[#ff7a7e] shadow-[0_10px_30px_-10px_rgba(255,90,95,0.6)]'
-            }`}
+            className="rounded-xl border border-line px-3 py-2.5 text-sm font-semibold text-mute hover:text-fg"
+            aria-label="Dismiss"
           >
-            {cta ?? (win ? 'OK' : 'Try again')}
+            ✕
           </button>
         </div>
       </motion.div>

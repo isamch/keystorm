@@ -211,6 +211,18 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
     setPhase('lobby')
   }
 
+  const backToLobby = () => {
+    engine.reset()
+    raceStart.current = null
+    setWaited(0)
+    setCount(3)
+    setOppIndex(0)
+    setOutcome(null)
+    setEndStats(null)
+    setEchoOpen(false)
+    setPhase('lobby')
+  }
+
   const racing = phase === 'racing'
   const remaining = Math.max(0, limit - engine.elapsed)
 
@@ -296,11 +308,12 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
                 title={outcome === 'win' ? 'Victory!' : 'Race finished'}
                 summary={`${endStats.wpm} WPM · ${endStats.accuracy.toFixed(1)}% accuracy`}
                 variant={outcome === 'win' ? 'win' : 'loss'}
-                cta="See result"
-                onClose={() => {
-                  setEchoOpen(false)
-                  router.push('/play/result')
-                }}
+                actions={[
+                  { label: 'See result', onClick: () => router.push('/play/result'), variant: 'primary' },
+                  { label: 'Rematch', onClick: startQueue },
+                  { label: 'Lobby', onClick: backToLobby },
+                ]}
+                onClose={() => setEchoOpen(false)}
               />
             )}
 

@@ -573,9 +573,17 @@ export function FreePlay() {
 
               {result && echoOpen && (
                 <RunEcho
-                  title={result.accuracy > 60 ? 'Run complete!' : 'Not quite — keep going'}
-                  summary={`${result.wpm} WPM · ${result.accuracy.toFixed(1)}% accuracy`}
+                  title={result.accuracy > 60 ? 'Run complete!' : 'Keep going'}
+                  summary={
+                    result.accuracy > 60
+                      ? `${result.wpm} WPM · ${result.accuracy.toFixed(1)}% accuracy`
+                      : `${result.wpm} WPM · ${result.accuracy.toFixed(1)}% — under 60%, slow down a little`
+                  }
                   variant={result.accuracy > 60 ? 'win' : 'loss'}
+                  actions={[
+                    { label: 'Try again', onClick: again, variant: 'primary' },
+                    { label: 'New setup', onClick: newSetup },
+                  ]}
                   onClose={() => setEchoOpen(false)}
                 />
               )}

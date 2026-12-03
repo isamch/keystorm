@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Crown, Flame, Play, Radio, Shield, Timer, Trophy, Users, Zap } from 'lucide-react'
 
@@ -25,6 +26,7 @@ type Phase = 'lobby' | 'countdown' | 'racing' | 'roundEnd' | 'done'
 type RoundResult = { scores: Record<string, number>; eliminated: string[]; players: ArenaPlayer[] }
 
 export function BattleArena() {
+  const router = useRouter()
   const { settings } = useGameSettings()
   const { session, ready } = useSession()
   const signedIn = Boolean(session)
@@ -603,7 +605,11 @@ export function BattleArena() {
           }
           summary={`${finishWpm} WPM · ${finishAccuracy.toFixed(1)}% accuracy`}
           variant={endReason === 'winner' && winner?.isMe ? 'win' : 'loss'}
-          cta="See standings"
+          actions={[
+            { label: 'See standings', onClick: () => setEchoOpen(false), variant: 'primary' },
+            { label: 'Back to lobby', onClick: restart },
+            { label: 'Play hub', onClick: () => router.push('/play') },
+          ]}
           onClose={() => setEchoOpen(false)}
         />
       )}
