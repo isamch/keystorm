@@ -23,6 +23,8 @@ export type RunStats = {
   accuracy: number
   consistency: number
   seconds: number
+  /** Total wrong keystrokes pressed during the run. */
+  mistakes?: number
   /** One flag per 5-second bucket: true = within 10% of your average speed. */
   grid: boolean[]
 }

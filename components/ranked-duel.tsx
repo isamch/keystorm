@@ -286,6 +286,7 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
                 tone="warm"
                 progress={engine.progress}
                 wpm={engine.live.wpm}
+                danger={engine.started && engine.live.accuracy < 60}
               />
               <Track
                 label={`${opp.handle}${opp.isBot ? ` · ${opp.division}` : ''}`}
@@ -297,7 +298,13 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
 
             <div className="mt-10 flex shrink-0 items-end justify-between border-b border-line pb-4">
               <span className="tabular font-mono text-sm text-mute">
-                <span className="text-fg">{remaining.toFixed(0)}</span>s left · {engine.live.accuracy.toFixed(1)}% acc
+                <span className="text-fg">{remaining.toFixed(0)}</span>s left ·{' '}
+                <span className={engine.started && engine.live.accuracy < 60 ? 'text-err' : ''}>
+                  {engine.live.accuracy.toFixed(1)}% acc
+                </span>
+                {engine.started && engine.live.mistakes > 0 && (
+                  <span className="text-err"> · {engine.live.mistakes} wrong</span>
+                )}
               </span>
               <span className="flex items-baseline gap-2">
                 <span className="tabular font-mono text-5xl font-bold leading-none text-warm">{engine.live.wpm}</span>
@@ -743,19 +750,39 @@ function Player({
   )
 }
 
-function Track({ label, tone, progress, wpm }: { label: string; tone: 'warm' | 'cold'; progress: number; wpm: number }) {
+function Track({
+  label,
+  tone,
+  progress,
+  wpm,
+  danger = false,
+}: {
+  label: string
+  tone: 'warm' | 'cold'
+  progress: number
+  wpm: number
+  danger?: boolean
+}) {
   return (
     <div className="flex items-center gap-4">
-      <span className={`w-36 shrink-0 truncate text-sm font-semibold sm:w-44 ${tone === 'warm' ? 'text-warm' : 'text-cold'}`}>
+      <span
+        className={`w-36 shrink-0 truncate text-sm font-semibold transition-colors sm:w-44 ${
+          danger ? 'text-err' : tone === 'warm' ? 'text-warm' : 'text-cold'
+        }`}
+      >
         {label}
       </span>
       <span className="relative h-1.5 flex-1 rounded-full bg-line">
         <span
-          className={`absolute inset-y-0 left-0 rounded-full ${tone === 'warm' ? 'bg-warm' : 'bg-cold'}`}
+          className={`absolute inset-y-0 left-0 rounded-full transition-colors ${
+            danger ? 'bg-err' : tone === 'warm' ? 'bg-warm' : 'bg-cold'
+          }`}
           style={{ width: `${progress * 100}%` }}
         />
       </span>
-      <span className="tabular w-16 shrink-0 text-right font-mono text-sm text-dim">{wpm} wpm</span>
+      <span className={`tabular w-16 shrink-0 text-right font-mono text-sm ${danger ? 'text-err' : 'text-dim'}`}>
+        {wpm} wpm
+      </span>
     </div>
   )
 }

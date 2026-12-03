@@ -72,7 +72,7 @@ export function RunEcho({ title, summary, reward, variant = 'win', placement, ac
       initial={{ opacity: 0 }}
       animate={{ opacity: closing ? 0 : 1 }}
       transition={{ duration: 0.16 }}
-      className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center px-3 pb-4 pt-[16vh] sm:px-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 px-3 pb-4 pt-[16vh] backdrop-blur-sm sm:px-4"
       onClick={close}
       role="presentation"
     >

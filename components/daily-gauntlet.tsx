@@ -206,7 +206,12 @@ export function DailyGauntlet({
               <span className="tabular">
                 <span className={racing ? 'text-fg' : ''}>{engine.elapsed.toFixed(1)}</span>s
               </span>
-              <span className="tabular">{engine.live.accuracy.toFixed(1)}% acc</span>
+              <span className={`tabular ${racing && engine.live.accuracy < 60 ? 'text-err' : ''}`}>
+                {engine.live.accuracy.toFixed(1)}% acc
+              </span>
+              {racing && engine.live.mistakes > 0 && (
+                <span className="tabular text-err">{engine.live.mistakes} wrong</span>
+              )}
               <Attempts used={runs} />
               {best !== null && <span className="tabular text-xs">best {best} wpm</span>}
               <button
@@ -463,7 +468,8 @@ function Finished({
           {stats.netCpm} CPM — faster than {100 - percentile}% of players in Morocco.
         </p>
         <p className="mt-1.5 text-sm text-mute">
-          {stats.accuracy.toFixed(1)}% accuracy · {stats.consistency}% consistency · {stats.seconds}s
+          {stats.accuracy.toFixed(1)}% accuracy · {stats.consistency}% consistency ·{' '}
+          <span className={stats.accuracy < 60 ? 'text-err' : ''}>{stats.mistakes ?? 0} wrong keys</span> · {stats.seconds}s
           {best !== null && best > stats.wpm && ` · best today ${best} WPM`}
           {guest && ' · Want a rank? Create an account after you share.'}
         </p>

@@ -112,11 +112,12 @@ export function ResultCoach({ guest = false, modeOverride }: Props) {
             </div>
 
             {/* Secondary metrics, one quiet line */}
-            <dl className="mt-10 grid grid-cols-2 gap-y-5 border-y border-line py-5 sm:grid-cols-4 sm:divide-x sm:divide-line">
+            <dl className="mt-10 grid grid-cols-2 gap-y-5 border-y border-line py-5 sm:grid-cols-5 sm:divide-x sm:divide-line">
               <Metric label="Accuracy" value={`${stats.accuracy.toFixed(1)}%`} />
               <Metric label="Consistency" value={`${stats.consistency}%`} />
               <Metric label="Net CPM" value={stats.netCpm} />
               <Metric label="Raw CPM" value={stats.rawCpm} />
+              <Metric label="Wrong keys" value={stats.mistakes ?? 0} />
             </dl>
 
             {reward?.awarded && (
@@ -192,6 +193,10 @@ export function ResultCoach({ guest = false, modeOverride }: Props) {
                   <div className="flex items-center justify-between">
                     <dt className="text-mute">Net CPM</dt>
                     <dd className="tabular font-mono font-bold">{stats.netCpm}</dd>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <dt className="text-mute">Wrong keys</dt>
+                    <dd className="tabular font-mono font-bold text-err">{stats.mistakes ?? 0}</dd>
                   </div>
                 </dl>
                 <p className="mt-4 text-xs leading-relaxed text-mute">

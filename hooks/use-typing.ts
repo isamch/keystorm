@@ -138,6 +138,10 @@ export function useTyping(text: string, { enabled = true, timeLimit, onFinish }:
   const live = {
     wpm: startAt === null ? 0 : Math.round(correctChars / minutes / 5),
     accuracy: keystrokes.current.total ? (keystrokes.current.correct / keystrokes.current.total) * 100 : 100,
+    /** Wrong characters currently sitting in the buffer. */
+    wrong: typed.filter((c, i) => c !== chars[i]).length,
+    /** Total wrong keystrokes pressed so far. */
+    mistakes: keystrokes.current.total - keystrokes.current.correct,
   }
 
   return {
@@ -177,6 +181,7 @@ function computeStats(
     netCpm: Math.round(netCpm),
     rawCpm: Math.round(rawCpm),
     accuracy: ks.total ? Math.round((ks.correct / ks.total) * 1000) / 10 : 100,
+    mistakes: ks.total - ks.correct,
     consistency: Math.round(Math.max(0, Math.min(1, 1 - (mean ? sd / mean : 0))) * 100),
     seconds: Math.round(seconds * 10) / 10,
     grid: counts.map((c) => mean > 0 && Math.abs(c - mean) / mean <= 0.1),

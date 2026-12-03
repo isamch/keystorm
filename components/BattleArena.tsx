@@ -154,6 +154,7 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
         netCpm: myScore * 5,
         rawCpm: Math.round(myScore * 5.6),
         accuracy: Math.round(engine.live.accuracy * 10) / 10,
+        mistakes: engine.live.mistakes,
         consistency: 70,
         seconds: Math.round(engine.elapsed * 10) / 10,
         grid: [] as boolean[],
@@ -537,9 +538,17 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
                   </div>
                   <span className="flex items-center gap-1.5 text-xs text-mute">
                     <Zap className="h-3.5 w-3.5 text-warm" />
-                    Net CPM decides
+                    {engine.started && engine.live.mistakes > 0 ? (
+                      <span className="text-err">{engine.live.mistakes} wrong</span>
+                    ) : (
+                      'Net CPM decides'
+                    )}
                   </span>
-                  <span className="tabular ml-auto font-mono text-2xl font-bold text-warm">
+                  <span
+                    className={`tabular ml-auto font-mono text-2xl font-bold ${
+                      engine.started && engine.live.accuracy < 60 ? 'text-err' : 'text-warm'
+                    }`}
+                  >
                     {engine.live.wpm} <span className="text-[10px] text-mute">WPM</span>
                   </span>
                 </div>
@@ -564,7 +573,14 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
                 </div>
                 <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1 [scrollbar-width:thin]">
                   {trackRows.map((row, i) => (
-                    <ArenaTrack key={row.player.handle} player={row.player} progress={row.progress} wpm={row.wpm} rank={i + 1} />
+                    <ArenaTrack
+                      key={row.player.handle}
+                      player={row.player}
+                      progress={row.progress}
+                      wpm={row.wpm}
+                      rank={i + 1}
+                      danger={row.player.isMe && engine.started && engine.live.accuracy < 60}
+                    />
                   ))}
                 </div>
               </aside>
@@ -721,11 +737,13 @@ function ArenaTrack({
   progress,
   wpm,
   rank,
+  danger = false,
 }: {
   player: ArenaPlayer
   progress: number
   wpm: number
   rank: number
+  danger?: boolean
 }) {
   const clamped = Math.max(0, Math.min(1, progress))
   const pip = Math.min(0.985, Math.max(0.015, clamped))
@@ -736,7 +754,7 @@ function ArenaTrack({
       animate={{ opacity: 1, x: 0 }}
       transition={{ duration: 0.3, ease: [0.23, 1, 0.32, 1] }}
       className={`relative flex items-center gap-3 rounded-xl border px-3 py-2 ${
-        player.isMe ? 'border-warm/40 bg-warm/5' : 'border-line bg-panel/50'
+        danger ? 'border-err/40 bg-err/5' : player.isMe ? 'border-warm/40 bg-warm/5' : 'border-line bg-panel/50'
       }`}
     >
       <span className="w-4 shrink-0 text-center font-mono text-xs text-mute">{rank}</span>
@@ -755,17 +773,17 @@ function ArenaTrack({
               <span className="ml-1.5 text-[10px] uppercase tracking-wider text-warm">you</span>
             )}
           </span>
-          <span className="tabular shrink-0 font-mono text-[11px] text-dim">{wpm} wpm</span>
+          <span className={`tabular shrink-0 font-mono text-[11px] ${danger ? 'text-err' : 'text-dim'}`}>{wpm} wpm</span>
         </div>
         <div className="relative mt-1.5 h-1.5 overflow-hidden rounded-full bg-line">
           <motion.span
-            className={`absolute inset-y-0 left-0 rounded-full ${player.isMe ? 'bg-warm' : 'bg-cold'}`}
+            className={`absolute inset-y-0 left-0 rounded-full ${danger ? 'bg-err' : player.isMe ? 'bg-warm' : 'bg-cold'}`}
             animate={{ width: `${clamped * 100}%` }}
             transition={{ duration: 0.22, ease: 'easeOut' }}
           />
           <motion.span
             className={`absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 bg-ink ${
-              player.isMe ? 'border-warm' : 'border-cold'
+              danger ? 'border-err' : player.isMe ? 'border-warm' : 'border-cold'
             }`}
             animate={{ left: `${pip * 100}%` }}
             transition={{ duration: 0.22, ease: 'easeOut' }}

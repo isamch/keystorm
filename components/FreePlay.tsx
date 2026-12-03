@@ -486,10 +486,15 @@ export function FreePlay() {
                 </div>
               </div>
 
-              <div className="mt-4 grid shrink-0 gap-3 sm:grid-cols-3">
+              <div className="mt-4 grid shrink-0 gap-3 sm:grid-cols-4">
                 <Stat label="Time" value={`${engine.elapsed.toFixed(1)}s`} />
                 <Stat label="Live WPM" value={String(engine.live.wpm)} accent />
-                <Stat label="Accuracy" value={`${engine.live.accuracy.toFixed(1)}%`} />
+                <Stat
+                  label="Accuracy"
+                  value={`${engine.live.accuracy.toFixed(1)}%`}
+                  danger={engine.started && !result && engine.live.accuracy < 60}
+                />
+                <Stat label="Wrong" value={String(engine.live.mistakes)} danger={engine.live.mistakes > 0} />
               </div>
 
               <div className="mt-4 flex min-h-0 flex-1 flex-col rounded-2xl border border-line bg-panel/80 p-4 sm:p-5">
@@ -542,6 +547,7 @@ export function FreePlay() {
                     <ResultStat label="Accuracy" value={`${result.accuracy.toFixed(1)}%`} />
                     <ResultStat label="Consistency" value={`${result.consistency}%`} />
                     <ResultStat label="Net CPM" value={result.netCpm} />
+                    <ResultStat label="Wrong" value={result.mistakes ?? 0} />
                   </div>
                   <div className="mt-4 flex flex-wrap gap-2">
                     <button
@@ -602,11 +608,23 @@ export function FreePlay() {
   )
 }
 
-function Stat({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {
+function Stat({
+  label,
+  value,
+  accent = false,
+  danger = false,
+}: {
+  label: string
+  value: string
+  accent?: boolean
+  danger?: boolean
+}) {
   return (
-    <div className="rounded-xl border border-line bg-panel/65 px-4 py-3">
+    <div className={`rounded-xl border bg-panel/65 px-4 py-3 ${danger ? 'border-err/40' : 'border-line'}`}>
       <p className="text-[10px] font-semibold uppercase tracking-wider text-mute">{label}</p>
-      <p className={`mt-1 font-mono text-2xl font-bold tabular ${accent ? 'text-warm' : 'text-fg'}`}>{value}</p>
+      <p className={`mt-1 font-mono text-2xl font-bold tabular ${danger ? 'text-err' : accent ? 'text-warm' : 'text-fg'}`}>
+        {value}
+      </p>
     </div>
   )
 }
