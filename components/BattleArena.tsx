@@ -8,8 +8,6 @@ import { ArrowLeft, Crown, Flame, Play, Radio, Shield, Timer, Trophy, Users, Zap
 
 import { AccountGate } from '@/components/auth/account-gate'
 import { AppFrame } from '@/components/AppFrame'
-import { FinishWait, type WaitPlayer } from '@/components/finish-wait'
-import { RunEcho } from '@/components/run-echo'
 import { TypingStage } from '@/components/play/TypingStage'
 import { useTyping, type RunStats } from '@/hooks/use-typing'
 import { playFinishSound, playLoseSound } from '@/lib/sound'
@@ -20,7 +18,6 @@ import {
   type ArenaPlayer,
   buildArenaPlayers,
   buildEliminationPlan,
-  finishSecondsFor,
   scoreFor,
   useGameSettings,
 } from '@/lib/game'
@@ -62,14 +59,14 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
   const [finishAccuracy, setFinishAccuracy] = useState(0)
   const [finishWpm, setFinishWpm] = useState(0)
   const [finishMistakes, setFinishMistakes] = useState(0)
-  const [echoOpen, setEchoOpen] = useState(false)
-  const [waitRows, setWaitRows] = useState<WaitPlayer[]>([])
-  const [waitHeadline, setWaitHeadline] = useState('You finished first')
+  const [watching, setWatching] = useState(false)
+  const [canWatch, setCanWatch] = useState(false)
+  const [roundElapsed, setRoundElapsed] = useState(0)
   const [nextIn, setNextIn] = useState(3)
   const pendingRef = useRef<PendingResolve | null>(null)
+  const resolveRef = useRef<() => void>(() => {})
   const doneRef = useRef(false)
   const raceStartRef = useRef<number | null>(null)
-  const echoShownRef = useRef(false)
   const autoStartedRef = useRef(false)
 
   const plan = useMemo(
@@ -105,13 +102,16 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
   })
 
   const meAlive = alive.some((p) => p.isMe)
+  const inRace = phase === 'racing' || phase === 'roundWait'
   const canStart = signedIn && players.length >= 2
   const maxWpm = Math.max(1, ...players.map((p) => p.wpm))
   const myScore = useMemo(() => {
     if (!engine.started) return 0
     const correct = engine.typed.filter((c, i) => c === engine.chars[i]).length
-    return Math.max(0, Math.round(correct / (Math.max(engine.elapsed, 0.5) / 60)))
-  }, [engine.started, engine.typed, engine.chars, engine.elapsed])
+    const cpm = correct / (Math.max(engine.elapsed, 0.5) / 60)
+    // Errors scale the score down so mashing cannot out-rank clean typing.
+    return Math.max(0, Math.round(cpm * (engine.live.accuracy / 100)))
+  }, [engine.started, engine.typed, engine.chars, engine.elapsed, engine.live.accuracy])
 
   useEffect(() => {
     if (phase !== 'countdown') return
@@ -119,6 +119,7 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
       engine.reset()
       raceStartRef.current = null
       setProgress({})
+      setRoundElapsed(0)
       setPhase('racing')
       return
     }
@@ -128,12 +129,13 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
   }, [phase, count])
 
   useEffect(() => {
-    if (phase !== 'racing') return
+    if (phase !== 'racing' && phase !== 'roundWait') return
     if (raceStartRef.current === null) raceStartRef.current = performance.now()
     const start = raceStartRef.current
     const total = Math.max(1, engine.chars.length)
     const id = window.setInterval(() => {
       const t = (performance.now() - start) / 1000
+      setRoundElapsed(t)
       const next: Record<string, number> = {}
       alive.forEach((p) => {
         if (p.isMe) return
@@ -141,9 +143,13 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
         next[p.handle] = Math.min(1, (t * cps) / total)
       })
       setProgress(next)
+      if (phase === 'roundWait') {
+        const allDone = alive.every((p) => p.isMe || (next[p.handle] ?? 0) >= 0.999)
+        if (allDone || t >= settings.brRoundSeconds) resolveRef.current()
+      }
     }, 120)
     return () => window.clearInterval(id)
-  }, [phase, alive, engine.chars.length])
+  }, [phase, alive, engine.chars.length, settings.brRoundSeconds])
 
   useEffect(() => {
     if (phase !== 'racing' || !engine.finished || doneRef.current) return
@@ -181,31 +187,10 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
     const iAmOut = !nextAlive.some((p) => p.isMe)
     const won = Boolean(champion?.[0]?.isMe)
 
-    // Simulated finish timeline: racers whose pace clears the text before you are already done.
-    const myElapsed = Math.max(0.5, engine.elapsed)
-    const len = Math.max(1, engine.chars.length)
-    const rows: WaitPlayer[] = [...alive]
-      .sort((a, b) => (scores[b.handle] ?? 0) - (scores[a.handle] ?? 0))
-      .map((p) => {
-        if (p.isMe) {
-          return { label: `${p.handle} · you`, flag: p.flag, isMe: true, state: 'finished' as const, wpm: myScore }
-        }
-        const botSec = finishSecondsFor(scores[p.handle] ?? p.wpm, len)
-        const already = botSec <= myElapsed
-        return {
-          label: p.handle,
-          flag: p.flag,
-          state: already ? ('finished' as const) : ('typing' as const),
-          wpm: Math.round(scores[p.handle] ?? p.wpm),
-          finishInMs: already ? 0 : Math.min(5000, Math.max(300, Math.round((botSec - myElapsed) * 1000))),
-        }
-      })
-
     pendingRef.current = { nextAlive, final, iAmOut, won, stats: myStats, runId: `${Date.now()}` }
 
     if (engine.progress >= 1) {
-      setWaitRows(rows)
-      setWaitHeadline(iAmOut ? 'Out — watching the rest finish' : 'You finished first')
+      // Keep the arena visible while the rest of the field crosses the line.
       setPhase('roundWait')
     } else {
       // The clock ran out before you cleared the text — resolve without the wait beat.
@@ -221,6 +206,9 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
     if (pending.final || pending.iAmOut) {
       const won = pending.final && pending.won
       setEndReason(pending.final ? 'winner' : 'eliminated')
+      setCanWatch(!pending.final && pending.iAmOut)
+      if (won) playFinishSound()
+      else playLoseSound()
       setPhase('done')
       setGlobalLast({
         mode: 'battle-royale',
@@ -228,17 +216,52 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
         outcome: won ? 'win' : 'loss',
         runId: pending.runId,
       })
-      if (!echoShownRef.current) {
-        echoShownRef.current = true
-        if (won) playFinishSound()
-        else playLoseSound()
-        setEchoOpen(true)
-      }
+    } else {
+      setCanWatch(false)
+      setNextIn(3)
+      setPhase('roundEnd')
+    }
+  }
+
+  resolveRef.current = resolveWait
+
+  const watchMatch = () => {
+    setCanWatch(false)
+    setWatching(true)
+    setNextIn(3)
+    setPhase('roundEnd')
+  }
+
+  // While spectating, simulated rounds resolve on a short beat so the user can
+  // watch the remaining field and see who takes the arena.
+  const resolveSpectatorRound = () => {
+    if (doneRef.current) return
+    doneRef.current = true
+    const scores: Record<string, number> = {}
+    alive.forEach((player) => {
+      scores[player.handle] = scoreFor(player, round)
+    })
+    const ranked = [...alive].sort((a, b) => (scores[b.handle] ?? 0) - (scores[a.handle] ?? 0))
+    const elimCount = Math.min(plan[round] ?? 0, Math.max(0, ranked.length - 1))
+    const eliminated = elimCount > 0 ? ranked.slice(-elimCount).map((p) => p.handle) : []
+    const nextAlive = ranked.filter((p) => !eliminated.includes(p.handle))
+    setLast({ scores, eliminated, players: alive })
+    setAlive(nextAlive)
+    if (nextAlive.length <= 1 || round + 1 >= settings.brRounds) {
+      setEndReason('winner')
+      setPhase('done')
     } else {
       setNextIn(3)
       setPhase('roundEnd')
     }
   }
+
+  useEffect(() => {
+    if (!watching || phase !== 'racing') return
+    const id = window.setTimeout(resolveSpectatorRound, 6500)
+    return () => window.clearTimeout(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watching, phase, round])
 
   const start = () => {
     if (forceLobby && !guestPreview) {
@@ -246,17 +269,18 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
       return
     }
     doneRef.current = false
-    echoShownRef.current = false
     raceStartRef.current = null
     setRound(0)
     setText(ARENA_TEXTS[0])
     setLast({ scores: {}, eliminated: [], players: [] })
     setEndReason(null)
     setProgress({})
+    setRoundElapsed(0)
     setFinishAccuracy(0)
     setFinishWpm(0)
     setFinishMistakes(0)
-    setEchoOpen(false)
+    setWatching(false)
+    setCanWatch(false)
     setNextIn(3)
     setCount(3)
     engine.reset()
@@ -275,11 +299,11 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
   const next = () => {
     const nextRound = round + 1
     doneRef.current = false
-    echoShownRef.current = false
     raceStartRef.current = null
     setRound(nextRound)
     setText(ARENA_TEXTS[nextRound % ARENA_TEXTS.length])
     setProgress({})
+    setRoundElapsed(0)
     setNextIn(3)
     setCount(3)
     engine.reset()
@@ -317,6 +341,7 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
       })
       .sort((a, b) => b.progress - a.progress)
   }, [alive, progress, engine.progress, engine.live.wpm])
+  const waitDone = 1 + alive.filter((p) => !p.isMe && (progress[p.handle] ?? 0) >= 0.999).length
 
   if (!ready) {
     return (
@@ -341,18 +366,18 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
   }
 
   return (
-    <AppFrame active="play" quiet={phase === 'racing'}>
+    <AppFrame active="play" quiet={inRace}>
       <main
         className={`flex min-h-0 flex-1 flex-col ${
-          phase === 'racing' ? 'overflow-hidden' : 'overflow-y-auto'
+          inRace ? 'overflow-hidden' : 'overflow-y-auto'
         }`}
       >
         <div
           className={`mx-auto flex min-h-0 w-full flex-1 flex-col px-5 sm:px-8 ${
-            phase === 'racing' ? 'max-w-6xl py-3 sm:py-4' : 'max-w-4xl py-8 sm:py-12'
+            inRace ? 'max-w-6xl py-3 sm:py-4' : 'max-w-4xl py-8 sm:py-12'
           }`}
         >
-          <div className={`flex shrink-0 items-center justify-between gap-3 ${phase === 'racing' ? 'mb-2' : 'mb-4'}`}>
+          <div className={`flex shrink-0 items-center justify-between gap-3 ${inRace ? 'mb-2' : 'mb-4'}`}>
             <Link
               href={phase === 'lobby' ? '/play' : '/play/battle-royale/lobby'}
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-mute transition-colors hover:text-fg"
@@ -525,7 +550,7 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
                 className="pointer-events-none absolute h-[15rem] w-[15rem] rounded-full border border-warm/25 sm:h-[20rem] sm:w-[20rem]"
               />
               <p className="relative text-xs font-semibold uppercase tracking-[0.2em] text-cold">
-                Round {round + 1}/{settings.brRounds} · {alive.length} alive
+                Round {round + 1}/{settings.brRounds} · {alive.length} alive{watching ? ' · spectating' : ''}
               </p>
               <AnimatePresence mode="wait">
                 <motion.span
@@ -558,7 +583,7 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
             </div>
           )}
 
-          {phase === 'racing' && (
+          {inRace && (
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -569,14 +594,14 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
                   <div>
                     <p className="text-xs font-semibold uppercase tracking-wider text-cold">
-                      Round {round + 1}/{settings.brRounds} · {alive.length} alive
+                      Round {round + 1}/{settings.brRounds} · {alive.length} alive{watching ? ' · spectating' : ''}
                     </p>
                     <p className="mt-0.5 text-sm text-mute">Slowest {plan[round] ?? 0} eliminated · same text for all</p>
                   </div>
                   <div className="flex items-center gap-2 rounded-full border border-line bg-panel/70 px-3 py-1.5">
                     <Timer className="h-4 w-4 text-cold" />
                     <span className="tabular font-mono text-lg font-bold text-fg">
-                      {Math.max(0, settings.brRoundSeconds - engine.elapsed).toFixed(0)}
+                      {Math.max(0, settings.brRoundSeconds - roundElapsed).toFixed(0)}
                     </span>
                     <span className="text-xs text-mute">s</span>
                   </div>
@@ -590,6 +615,25 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
                   >
                     You were eliminated. Keep going to see the winner.
                   </motion.p>
+                )}
+
+                {phase === 'roundWait' && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="mt-2 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-ok/30 bg-ok/[0.06] px-3 py-2 text-xs"
+                  >
+                    <span className="font-semibold text-ok">You finished.</span>
+                    <span className="text-mute">
+                      Waiting for the arena — {waitDone}/{alive.length} done. Live positions stay on the right.
+                    </span>
+                    <button
+                      onClick={resolveWait}
+                      className="ml-auto rounded-md border border-line px-2 py-1 text-[11px] font-semibold text-mute transition-colors hover:bg-raise hover:text-fg"
+                    >
+                      Skip to results
+                    </button>
+                  </motion.div>
                 )}
 
                 <div className="mt-2 flex shrink-0 items-center gap-3">
@@ -625,6 +669,7 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
                   ghostIndex={ghostIndex}
                   next={engine.chars[engine.index]}
                 />
+
               </div>
 
               <aside className="flex max-h-[24vh] min-h-0 flex-col rounded-2xl border border-line bg-panel/60 p-3 lg:max-h-none">
@@ -649,19 +694,6 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
                 </div>
               </aside>
             </motion.div>
-          )}
-
-          {phase === 'roundWait' && (
-            <div className="fixed inset-0 z-40 flex items-center justify-center bg-ink/70 px-4 backdrop-blur-md">
-              <FinishWait
-                eyebrow={`Round ${round + 1} · waiting for the arena`}
-                headline={waitHeadline}
-                myWpm={Math.round(myScore)}
-                players={waitRows}
-                onDone={resolveWait}
-                onSkip={resolveWait}
-              />
-            </div>
           )}
 
           {phase === 'roundEnd' && (
@@ -708,6 +740,19 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
                         : 'The arena has a champion.'}
                   </p>
                   <Podium rows={finalRows} scores={last.scores} />
+
+                  <div className="mt-4 grid grid-cols-3 gap-2">
+                    {[
+                      { label: 'WPM', value: `${finishWpm}` },
+                      { label: 'Accuracy', value: `${finishAccuracy.toFixed(1)}%` },
+                      { label: 'Wrong', value: `${finishMistakes}` },
+                    ].map((stat) => (
+                      <div key={stat.label} className="rounded-xl border border-line bg-ink/40 px-3 py-2 text-left">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-mute">{stat.label}</p>
+                        <p className="tabular mt-0.5 font-mono text-lg font-bold text-fg">{stat.value}</p>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
 
@@ -743,6 +788,18 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
               </div>
 
               <div className="mt-5 flex flex-wrap gap-2">
+                {endReason === 'eliminated' && canWatch && (
+                  <motion.button
+                    type="button"
+                    onClick={watchMatch}
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
+                    className="inline-flex items-center gap-2 rounded-xl bg-cold px-4 py-2.5 text-sm font-bold text-ink"
+                  >
+                    <Radio className="h-4 w-4" />
+                    Watch match
+                  </motion.button>
+                )}
                 <motion.button
                   type="button"
                   onClick={() => start()}
@@ -771,33 +828,6 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
         </div>
       </main>
 
-      {phase === 'done' && echoOpen && (
-        <RunEcho
-          mode="arena"
-          title={
-            endReason === 'eliminated'
-              ? 'Eliminated'
-              : winner?.isMe
-                ? 'You win!'
-                : 'Arena complete'
-          }
-          summary={
-            endReason === 'eliminated'
-              ? `Out in round ${round + 1} · ${winner ? `${winner.handle} took the arena` : 'no champion'}`
-              : winner?.isMe
-                ? 'Last one standing. The arena is yours.'
-                : `${winner?.handle ?? 'A champion'} takes the arena.`
-          }
-          stats={{ wpm: finishWpm, accuracy: finishAccuracy, mistakes: finishMistakes }}
-          variant={endReason === 'winner' && winner?.isMe ? 'win' : 'loss'}
-          actions={[
-            { label: 'Play again', onClick: () => start(), variant: 'primary' },
-            { label: 'Back to lobby', onClick: () => router.push('/play/battle-royale/lobby') },
-            { label: 'Play hub', onClick: () => router.push('/play') },
-          ]}
-          onClose={() => setEchoOpen(false)}
-        />
-      )}
     </AppFrame>
   )
 }

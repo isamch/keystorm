@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, ArrowRight, Check, Copy, Ghost, History, Lock, Quote, RotateCcw, Swords } from 'lucide-react'
 
+import { AccountGate } from '@/components/auth/account-gate'
 import { AppFrame } from '@/components/AppFrame'
 import { CurrencyBadge } from '@/components/economy/currency'
 import { Keyboard } from '@/components/Keyboard'
@@ -11,6 +12,7 @@ import { RunEcho } from '@/components/run-echo'
 import { TypingText } from '@/components/TypingText'
 import { shareText } from '@/components/ShareCard'
 import { useLastRun } from '@/app/providers'
+import { useSession } from '@/lib/session'
 import { completeRun } from '@/lib/complete-run'
 import { randomDailyText } from '@/lib/daily-texts'
 import { playFinishSound, playLoseSound } from '@/lib/sound'
@@ -47,6 +49,8 @@ export function DailyGauntlet({
 }: Props) {
   const router = useRouter()
   const { setLast } = useLastRun()
+  const { session, ready: sessionReady } = useSession()
+  const signedIn = Boolean(session)
   const [lang, setLang] = useState<Lang>(initialLang)
   const [text, setText] = useState(() => initialText ?? randomDailyText(initialLang))
   const [result, setResult] = useState<RunStats | null>(null)
@@ -74,7 +78,7 @@ export function DailyGauntlet({
   const meta = data.langs.find((l) => l.id === lang)!
   const outOfAttempts = runs >= MAX_ATTEMPTS && !result
   const engine = useTyping(text, {
-    enabled: !result && !outOfAttempts,
+    enabled: signedIn && !result && !outOfAttempts,
     onFinish: (s) => {
       const nextRuns = Math.min(MAX_ATTEMPTS, runs + 1)
       const nextBest = best === null ? s.wpm : Math.max(best, s.wpm)
@@ -103,10 +107,13 @@ export function DailyGauntlet({
 
   useEffect(() => {
     if (!result || !finishReady || echoOpenedRef.current) return
-    echoOpenedRef.current = true
-    if (result.accuracy > 60) playFinishSound()
-    else playLoseSound()
-    setEchoOpen(true)
+    const id = window.setTimeout(() => {
+      echoOpenedRef.current = true
+      if (result.accuracy > 60) playFinishSound()
+      else playLoseSound()
+      setEchoOpen(true)
+    }, 950)
+    return () => window.clearTimeout(id)
   }, [result, finishReady])
 
   const restart = () => {
@@ -152,6 +159,20 @@ export function DailyGauntlet({
   const racing = engine.started && !result
   const left = MAX_ATTEMPTS - runs
   const percentile = result ? Math.max(1, Math.min(99, Math.round(100 - result.wpm * 0.85))) : 0
+
+  if (sessionReady && !signedIn) {
+    return (
+      <AppFrame active="daily" guest={guest}>
+        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <AccountGate
+            title="The Daily Gauntlet needs an account"
+            description="Daily runs are ranked, counted in your streak, and pay out rewards. Create a free account to play today's text — or keep practising in Free Play."
+            next="/play/daily"
+          />
+        </main>
+      </AppFrame>
+    )
+  }
 
   return (
     <AppFrame active="daily" quiet={racing} guest={guest}>

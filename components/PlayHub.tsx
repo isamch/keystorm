@@ -62,15 +62,16 @@ export function PlayHub() {
       locked: !signedIn,
     },
     {
-      href: '/play/daily',
+      href: signedIn ? '/play/daily' : `/login?next=${encodeURIComponent('/play/daily')}`,
       icon: CalendarDays,
       eyebrow: 'Daily gauntlet',
       title: 'Daily',
       body: 'One text for everyone. Three attempts, a streak to protect, and a card worth sharing.',
       image: '/modes/daily.svg',
-      badge: 'Today',
+      badge: signedIn ? 'Today' : 'Account required',
       meta: [`${settings.dailyAttempts} attempts`, 'Same text for all'],
       accent: 'warm',
+      locked: !signedIn,
     },
     {
       href: '/play/free-play',

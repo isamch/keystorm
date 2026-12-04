@@ -3,14 +3,12 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { AnimatePresence, motion } from 'framer-motion'
+import { motion } from 'framer-motion'
 import { ArrowLeft, ArrowRight, Clock, Ghost, Lock, ShieldCheck, User, X } from 'lucide-react'
 
 import { AppFrame } from '@/components/AppFrame'
-import { FinishWait } from '@/components/finish-wait'
-import { RunEcho } from '@/components/run-echo'
+import { RaceCountdown, RaceTrack } from '@/components/race-ui'
 import { TypingStage } from '@/components/play/TypingStage'
-import { finishMsFor } from '@/lib/game'
 import { useLastRun } from '@/app/providers'
 import { completeRun } from '@/lib/complete-run'
 import { playFinishSound, playLoseSound } from '@/lib/sound'
@@ -33,6 +31,9 @@ type BotLevel = 'beginner' | 'easy' | 'medium' | 'hard' | 'expert'
 
 const DURATIONS = [30, 60, 120] as const
 
+/** Minimum accuracy for a duel finish to count as a win. */
+const MIN_ACCURACY = 80
+
 const BOT_LEVELS: { id: BotLevel; label: string; note: string; wpm: number }[] = [
   { id: 'beginner', label: 'Beginner', note: 'A calm 20 WPM ghost to build rhythm.', wpm: 20 },
   { id: 'easy', label: 'Easy', note: 'A steady 40 WPM ghost for clean runs.', wpm: 40 },
@@ -53,11 +54,15 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
   const [count, setCount] = useState(3)
   const [oppIndex, setOppIndex] = useState(0)
   const [outcome, setOutcome] = useState<'win' | 'loss' | null>(null)
-  const [echoOpen, setEchoOpen] = useState(false)
   const [endStats, setEndStats] = useState<RunStats | null>(null)
-  const [oppEtaMs, setOppEtaMs] = useState(0)
+  const [meFinished, setMeFinished] = useState(false)
+  const [raceElapsed, setRaceElapsed] = useState(0)
   const [botLevel, setBotLevel] = useState<BotLevel>('medium')
   const raceStart = useRef<number | null>(null)
+  const meStatsRef = useRef<RunStats | null>(null)
+  const meDoneAtRef = useRef<number | null>(null)
+  const lastStatsRef = useRef<RunStats | null>(null)
+  const finalizedRef = useRef(false)
 
   const selectedBot = BOT_LEVELS.find((level) => level.id === botLevel) ?? BOT_LEVELS[2]
   const botOpponent: Opponent = {
@@ -80,44 +85,62 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
     if (mode === 'human') setMode('bot')
   }, [identityReady, signedIn, humanIntent, mode])
 
-  const reveal = (result: 'win' | 'loss') => {
-    setPhase('done')
-    setEchoOpen(true)
-    if (result === 'win') playFinishSound()
-    else playLoseSound()
+  const buildMyStats = (sec: number): RunStats => {
+    const seconds = Math.max(sec, 0.5)
+    const correct = engine.typed.filter((c, i) => c === engine.chars[i]).length
+    return {
+      wpm: Math.round(correct / (seconds / 60) / 5),
+      netCpm: Math.round(correct / (seconds / 60)),
+      rawCpm: Math.round(engine.typed.length / (seconds / 60)),
+      accuracy: Math.round(engine.live.accuracy * 10) / 10,
+      mistakes: engine.live.mistakes,
+      consistency: 72,
+      seconds: Math.round(seconds * 10) / 10,
+      grid: [],
+    }
   }
 
-  const end = (s: RunStats, forced?: 'win' | 'loss') => {
-    if (outcome) return
-    const myCorrect = Math.round((s.netCpm * s.seconds) / 60)
-    const result = forced ?? (myCorrect >= oppIndex ? 'win' : 'loss')
+  const finalize = (forced?: 'win' | 'loss') => {
+    if (finalizedRef.current) return
+    finalizedRef.current = true
+    const stats = meStatsRef.current ?? lastStatsRef.current ?? buildMyStats(raceElapsed)
+    const oppDone = oppIndex >= engine.chars.length
+    const myDoneAt = meDoneAtRef.current ?? raceElapsed
+    const oppCps = (opp.wpm * 5) / 60
+    const oppDoneAt = oppCps > 0 ? engine.chars.length / oppCps : Number.POSITIVE_INFINITY
+    // A finish only counts if the run stayed reasonably accurate; mistakes decide ties.
+    const cleanEnough = stats.accuracy >= MIN_ACCURACY
+    let result: 'win' | 'loss'
+    if (forced) {
+      result = forced
+    } else if (meFinished) {
+      result = cleanEnough && (!oppDone || myDoneAt <= oppDoneAt) ? 'win' : 'loss'
+    } else if (oppDone) {
+      result = 'loss'
+    } else {
+      const myCorrect = Math.round((stats.netCpm * stats.seconds) / 60)
+      result = myCorrect >= oppIndex ? 'win' : 'loss'
+    }
     setOutcome(result)
-    setEndStats(s)
-    const run = { mode: 'duel' as const, stats: s, outcome: result, opponent: opp, duration: limit, runId: newRunId() }
+    setEndStats(stats)
+    setPhase('done')
+    if (result === 'win') playFinishSound()
+    else playLoseSound()
+    const run = { mode: 'duel' as const, stats, outcome: result, opponent: opp, duration: limit, runId: newRunId() }
     setLast(run)
     if (signedIn) {
       void completeRun(run)
         .then(setLast)
         .catch(() => {})
     }
-
-    // If the ghost is still typing, hold on a "waiting for opponent" beat first.
-    const len = engine.chars.length
-    const remainingChars = Math.max(0, len - oppIndex)
-    const etaMs = finishMsFor(opp.wpm, len, oppIndex, 5000)
-    const completedText = engine.progress >= 1
-    if (result === 'win' && completedText && remainingChars > 2 && etaMs > 400) {
-      setOppEtaMs(etaMs)
-      setPhase('waiting')
-    } else {
-      reveal(result)
-    }
   }
 
   const engine = useTyping(setup.text, {
     enabled: phase === 'racing',
     timeLimit: limit,
-    onFinish: (s) => end(s),
+    onFinish: (s) => {
+      lastStatsRef.current = s
+    },
   })
 
   // Queue: widen the rating window; a human is found quickly, otherwise a labelled ghost
@@ -157,42 +180,41 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
     return () => window.clearInterval(id)
   }, [phase, opp.wpm, engine.chars.length])
 
+  // Race clock keeps running after the player finishes so the time limit still applies
   useEffect(() => {
-    if (phase === 'racing' && oppIndex >= engine.chars.length && engine.typed.length < engine.chars.length) {
-      const sec = Math.max(1, engine.elapsed)
-      const correct = engine.typed.filter((c, i) => c === engine.chars[i]).length
-      end(
-        {
-          wpm: Math.round(correct / (sec / 60) / 5),
-          netCpm: Math.round(correct / (sec / 60)),
-          rawCpm: Math.round(engine.typed.length / (sec / 60)),
-          accuracy: Math.round(engine.live.accuracy * 10) / 10,
-          consistency: 78,
-          seconds: Math.round(sec * 10) / 10,
-          grid: Array.from({ length: Math.ceil(sec / 5) }, (_, i) => i % 4 !== 3),
-        },
-        'loss',
-      )
+    if (phase !== 'racing') return
+    const tick = () => {
+      const t = Math.max(0, (performance.now() - (raceStart.current ?? performance.now())) / 1000)
+      setRaceElapsed(t)
+    }
+    tick()
+    const id = window.setInterval(tick, 100)
+    return () => window.clearInterval(id)
+  }, [phase])
+
+  // Capture the player's own result the moment they finish — the race keeps going
+  useEffect(() => {
+    if (phase !== 'racing' || meFinished) return
+    if (engine.progress >= 1) {
+      const sec = Math.max(0.5, (performance.now() - (raceStart.current ?? performance.now())) / 1000)
+      meStatsRef.current = buildMyStats(sec)
+      meDoneAtRef.current = sec
+      setMeFinished(true)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [oppIndex])
+  }, [phase, meFinished, engine.progress])
+
+  // Reveal only when both racers finish, or when the clock runs out
+  useEffect(() => {
+    if (phase !== 'racing' || finalizedRef.current) return
+    const oppDone = oppIndex >= engine.chars.length
+    if ((meFinished && oppDone) || raceElapsed >= limit) finalize()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, meFinished, oppIndex, raceElapsed, limit, engine.chars.length])
 
   const forfeit = () => {
     if (phase !== 'racing') return
-    const sec = Math.max(1, engine.elapsed)
-    const correct = engine.typed.filter((c, i) => c === engine.chars[i]).length
-    end(
-      {
-        wpm: Math.round(correct / (sec / 60) / 5),
-        netCpm: Math.round(correct / (sec / 60)),
-        rawCpm: Math.round(engine.typed.length / (sec / 60)),
-        accuracy: Math.round(engine.live.accuracy * 10) / 10,
-        consistency: 62,
-        seconds: Math.round(sec * 10) / 10,
-        grid: Array.from({ length: Math.max(1, Math.ceil(sec / 5)) }, () => true),
-      },
-      'loss',
-    )
+    finalize(meFinished ? undefined : 'loss')
   }
 
   const forfeitRef = useRef(forfeit)
@@ -219,8 +241,12 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
     setOppIndex(0)
     setOutcome(null)
     setEndStats(null)
-    setOppEtaMs(0)
-    setEchoOpen(false)
+    setMeFinished(false)
+    setRaceElapsed(0)
+    meStatsRef.current = null
+    meDoneAtRef.current = null
+    lastStatsRef.current = null
+    finalizedRef.current = false
     setPhase('searching')
   }
 
@@ -238,13 +264,17 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
     setOppIndex(0)
     setOutcome(null)
     setEndStats(null)
-    setOppEtaMs(0)
-    setEchoOpen(false)
+    setMeFinished(false)
+    setRaceElapsed(0)
+    meStatsRef.current = null
+    meDoneAtRef.current = null
+    lastStatsRef.current = null
+    finalizedRef.current = false
     setPhase('lobby')
   }
 
   const racing = phase === 'racing'
-  const remaining = Math.max(0, limit - engine.elapsed)
+  const remaining = Math.max(0, limit - raceElapsed)
 
   return (
     <AppFrame active="duel" quiet={racing}>
@@ -284,9 +314,29 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
           />
         )}
 
-        {phase === 'countdown' && <Countdown count={count} opp={opp} me={setup.me} myHandle={myHandle} signedIn={signedIn} />}
+        {phase === 'countdown' && (
+          <RaceCountdown
+            count={count}
+            me={{
+              handle: myHandle,
+              flag: signedIn ? setup.me.country : 'Guest',
+              division: signedIn ? setup.me.division : 'Unrated',
+              rating: signedIn ? setup.me.rating : null,
+              tone: 'warm',
+            }}
+            rivals={[
+              {
+                handle: opp.handle,
+                flag: opp.flag,
+                division: opp.division,
+                rating: opp.isBot ? null : opp.rating,
+                tone: 'cold',
+              },
+            ]}
+          />
+        )}
 
-        {(phase === 'racing' || phase === 'waiting' || phase === 'done') && (
+        {(phase === 'racing' || phase === 'done') && (
           <div className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col px-5 py-8 sm:px-8 sm:py-10">
             <div className="mb-4 flex shrink-0 items-center justify-between gap-3">
               <Link
@@ -300,97 +350,88 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
                 {mode === 'bot' ? 'Bot duel' : 'Ranked duel'}
               </span>
             </div>
-            <div className="flex shrink-0 flex-col gap-3">
-              <Track
-                label={`${myHandle} · you`}
-                tone="warm"
-                progress={engine.progress}
-                wpm={engine.live.wpm}
-                danger={engine.started && engine.live.accuracy < 60}
-              />
-              <Track
-                label={`${opp.handle}${opp.isBot ? ` · ${opp.division}` : ''}`}
-                tone="cold"
-                progress={engine.chars.length ? oppIndex / engine.chars.length : 0}
-                wpm={phase === 'racing' && oppIndex > 0 ? opp.wpm : 0}
-              />
-            </div>
 
-            <div className="mt-10 flex shrink-0 items-end justify-between border-b border-line pb-4">
-              <span className="tabular font-mono text-sm text-mute">
-                <span className="text-fg">{remaining.toFixed(0)}</span>s left ·{' '}
-                <span className={engine.started && engine.live.accuracy < 60 ? 'text-err' : ''}>
-                  {engine.live.accuracy.toFixed(1)}% acc
-                </span>
-                {engine.started && engine.live.mistakes > 0 && (
-                  <span className="text-err"> · {engine.live.mistakes} wrong</span>
-                )}
-              </span>
-              <span className="flex items-baseline gap-2">
-                <span className="tabular font-mono text-5xl font-bold leading-none text-warm">{engine.live.wpm}</span>
-                <span className="text-sm font-semibold text-mute">WPM</span>
-              </span>
-            </div>
+            {racing && (
+              <>
+                <div className="flex shrink-0 flex-col gap-3">
+                  <RaceTrack
+                    label={`${myHandle} · you`}
+                    tone="warm"
+                    progress={engine.progress}
+                    wpm={engine.live.wpm}
+                    danger={engine.started && engine.live.accuracy < 60}
+                  />
+                  <RaceTrack
+                    label={`${opp.handle}${opp.isBot ? ` · ${opp.division}` : ''}`}
+                    tone="cold"
+                    progress={engine.chars.length ? oppIndex / engine.chars.length : 0}
+                    wpm={phase === 'racing' && oppIndex > 0 ? opp.wpm : 0}
+                  />
+                </div>
 
-            <TypingStage
-              className="mt-8"
-              chars={engine.chars}
-              typed={engine.typed}
-              started={engine.started}
-              ghostIndex={oppIndex}
-              next={racing ? engine.chars[engine.index] : undefined}
-              showKeyboard={phase === 'racing'}
-            />
+                <div className="mt-10 flex shrink-0 items-end justify-between border-b border-line pb-4">
+                  <span className="tabular font-mono text-sm text-mute">
+                    <span className="text-fg">{remaining.toFixed(0)}</span>s left ·{' '}
+                    <span className={engine.started && engine.live.accuracy < 60 ? 'text-err' : ''}>
+                      {engine.live.accuracy.toFixed(1)}% acc
+                    </span>
+                    {engine.started && engine.live.mistakes > 0 && (
+                      <span className="text-err"> · {engine.live.mistakes} wrong</span>
+                    )}
+                  </span>
+                  <span className="flex items-baseline gap-2">
+                    <span className="tabular font-mono text-5xl font-bold leading-none text-warm">{engine.live.wpm}</span>
+                    <span className="text-sm font-semibold text-mute">WPM</span>
+                  </span>
+                </div>
 
-            {phase === 'waiting' && endStats && (
-              <div className="fixed inset-0 z-40 flex items-center justify-center bg-ink/70 px-4 backdrop-blur-md">
-                <FinishWait
-                  eyebrow="Duel · waiting for opponent"
-                  myWpm={endStats.wpm}
-                  players={[
-                    { label: `${myHandle} · you`, isMe: true, state: 'finished', wpm: endStats.wpm },
-                    { label: opp.handle, flag: opp.flag, state: 'typing', wpm: opp.wpm, finishInMs: oppEtaMs },
-                  ]}
-                  onDone={() => reveal(outcome ?? 'loss')}
-                  onSkip={() => reveal(outcome ?? 'loss')}
+                <TypingStage
+                  className="mt-8"
+                  chars={engine.chars}
+                  typed={engine.typed}
+                  started={engine.started}
+                  ghostIndex={oppIndex}
+                  next={engine.chars[engine.index]}
+                  showKeyboard
                 />
-              </div>
+
+                {meFinished && oppIndex < engine.chars.length && (
+                  <div className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-ok/30 bg-ok/[0.06] px-4 py-3 text-sm">
+                    <span className="font-semibold text-ok">You finished.</span>
+                    {engine.live.accuracy < MIN_ACCURACY ? (
+                      <span className="text-err">Accuracy is below {MIN_ACCURACY}% — this run will not win.</span>
+                    ) : (
+                      <span className="text-mute">
+                        Watching {opp.handle} finish — result in {Math.max(1, Math.ceil(remaining))}s or when they cross the line.
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {!engine.started && (
+                  <p className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-mute">
+                    <span>Go — start typing. First to finish wins.</span>
+                    <span className="flex items-center gap-1.5">
+                      <kbd className="rounded border border-line px-1.5 font-mono text-xs">Esc</kbd> forfeits
+                    </span>
+                    <span className="text-warm">Finish with {MIN_ACCURACY}%+ accuracy to win.</span>
+                  </p>
+                )}
+              </>
             )}
 
-            {phase === 'done' && echoOpen && endStats && (
-              <RunEcho
-                mode="duel"
-                title={outcome === 'win' ? 'Victory!' : 'Defeat'}
-                summary={mode === 'bot' ? `vs ${opp.handle} · practice` : `vs ${opp.handle} · ranked`}
+            {phase === 'done' && endStats && (
+              <DuelResultView
+                outcome={outcome ?? 'loss'}
                 stats={endStats}
-                variant={outcome === 'win' ? 'win' : 'loss'}
-                placement={
-                  outcome === 'win'
-                    ? [
-                        { place: 1, label: myHandle, me: true },
-                        { place: 2, label: opp.handle },
-                      ]
-                    : [
-                        { place: 1, label: opp.handle },
-                        { place: 2, label: myHandle, me: true },
-                      ]
-                }
-                actions={[
-                  { label: 'See result', onClick: () => router.push('/play/duel/result'), variant: 'primary' },
-                  { label: 'Rematch', onClick: startQueue },
-                  { label: 'Lobby', onClick: backToLobby },
-                ]}
-                onClose={() => setEchoOpen(false)}
+                opp={opp}
+                myHandle={myHandle}
+                mode={mode}
+                limit={limit}
+                onRematch={startQueue}
+                onLobby={backToLobby}
+                onSeeResult={() => router.push('/play/duel/result')}
               />
-            )}
-
-            {racing && !engine.started && (
-              <p className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-mute">
-                <span>Go — start typing. First to finish wins.</span>
-                <span className="flex items-center gap-1.5">
-                  <kbd className="rounded border border-line px-1.5 font-mono text-xs">Esc</kbd> forfeits
-                </span>
-              </p>
             )}
           </div>
         )}
@@ -710,115 +751,172 @@ function requiresAccountMessage(mode: Mode, humanLocked: boolean) {
   return mode === 'human' ? 'Account required for human duels.' : null
 }
 
-function Countdown({
-  count,
+function DuelResultView({
+  outcome,
+  stats,
   opp,
-  me,
   myHandle,
-  signedIn,
+  mode,
+  limit,
+  onRematch,
+  onLobby,
+  onSeeResult,
 }: {
-  count: number
+  outcome: 'win' | 'loss'
+  stats: RunStats
   opp: Opponent
-  me: DuelSetup['me']
   myHandle: string
-  signedIn: boolean
+  mode: 'human' | 'bot'
+  limit: number
+  onRematch: () => void
+  onLobby: () => void
+  onSeeResult: () => void
 }) {
+  const win = outcome === 'win'
   return (
-    <div className="mx-auto grid w-full max-w-5xl flex-1 grid-cols-1 items-center gap-10 px-5 py-12 sm:px-8 md:grid-cols-[1fr_auto_1fr]">
-      <Player
-        handle={myHandle}
-        country={signedIn ? me.country : 'Guest'}
-        division={signedIn ? me.division : 'Unrated'}
-        rating={signedIn ? me.rating : null}
-        tone="warm"
+    <motion.div
+      initial={{ opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.35, ease: [0.23, 1, 0.32, 1] }}
+      className={`relative overflow-hidden rounded-3xl border bg-panel/60 p-6 sm:p-8 ${win ? 'border-warm/40' : 'border-line'}`}
+    >
+      <div
+        aria-hidden
+        className={`pointer-events-none absolute -left-20 -top-24 h-56 w-56 rounded-full blur-3xl ${
+          win ? 'bg-warm/20' : 'bg-cold/10'
+        }`}
       />
-      <div className="grid h-32 w-32 place-items-center justify-self-center">
-        <AnimatePresence mode="popLayout">
-          <motion.span
-            key={count}
-            initial={{ opacity: 0, scale: 0.96 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
-            className="tabular font-mono text-8xl font-bold"
+      <div className="relative">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-mute">Duel result</p>
+            <h1 className={`mt-1 text-4xl font-black tracking-tight sm:text-5xl ${win ? 'text-warm' : 'text-fg'}`}>
+              {win ? 'Victory!' : 'Defeat'}
+            </h1>
+            <p className="mt-2 text-sm text-mute">
+              vs {opp.handle}
+              {opp.isBot ? ` · ${opp.division}` : ''} · {mode === 'bot' ? 'practice' : 'ranked'} · {limit}s
+            </p>
+          </div>
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold uppercase tracking-wider ${
+              win ? 'border-warm/30 bg-warm/10 text-warm' : 'border-line bg-ink/40 text-mute'
+            }`}
           >
-            {count || 'GO'}
-          </motion.span>
-        </AnimatePresence>
+            {win ? 'Win' : 'Loss'}
+          </span>
+        </div>
+
+        {!win && stats.accuracy < MIN_ACCURACY && (
+          <p className="mt-4 rounded-xl border border-err/30 bg-err/10 px-3 py-2 text-sm text-err">
+            Accuracy was {stats.accuracy.toFixed(1)}% — a duel win needs {MIN_ACCURACY}% or higher.
+          </p>
+        )}
+
+        <div className="mt-6 flex items-end justify-between gap-4 border-b border-line pb-4">
+          <div className="flex items-baseline gap-2">
+            <span
+              className={`tabular font-mono text-6xl font-black leading-none tracking-tighter sm:text-7xl ${
+                win ? 'text-warm' : 'text-fg'
+              }`}
+            >
+              {stats.wpm}
+            </span>
+            <span className="text-sm font-semibold text-mute">WPM</span>
+          </div>
+          <span className="tabular pb-1.5 font-mono text-xs text-mute">{stats.netCpm} net CPM</span>
+        </div>
+
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <ResultStat label="Accuracy" value={`${stats.accuracy.toFixed(1)}%`} tone={stats.accuracy < 60 ? 'err' : undefined} />
+          <ResultStat label="Wrong keys" value={`${stats.mistakes ?? 0}`} tone={(stats.mistakes ?? 0) > 0 ? 'err' : undefined} />
+          <ResultStat label="Consistency" value={`${stats.consistency ?? 0}%`} />
+          <ResultStat label="Time" value={`${stats.seconds.toFixed(1)}s`} />
+        </div>
+
+        <div className="mt-5 rounded-2xl border border-line bg-panel/70 p-4">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-mute">Head to head</p>
+          <div className="mt-3 space-y-2">
+            <DuelRow label={`${myHandle} · you`} wpm={stats.wpm} note={`${stats.accuracy.toFixed(1)}% accuracy`} winner={win} me />
+            <DuelRow
+              label={`${opp.handle}${opp.isBot ? ` · ${opp.division}` : ''}`}
+              wpm={opp.wpm}
+              note={opp.isBot ? 'ghost pace' : 'opponent'}
+              winner={!win}
+            />
+          </div>
+        </div>
+
+        <div className="mt-5 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={onRematch}
+            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-warm to-[#ff8a00] px-4 py-2.5 text-sm font-bold text-warm-ink"
+          >
+            Rematch
+            <ArrowRight className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onSeeResult}
+            className="inline-flex items-center rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-dim transition-colors hover:bg-raise hover:text-fg"
+          >
+            Full result
+          </button>
+          <button
+            type="button"
+            onClick={onLobby}
+            className="inline-flex items-center rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-dim transition-colors hover:bg-raise hover:text-fg"
+          >
+            Lobby
+          </button>
+        </div>
       </div>
-      <Player
-        handle={opp.handle}
-        country={opp.flag}
-        division={opp.division}
-        rating={opp.isBot ? null : opp.rating}
-        tone="cold"
-        alignEnd
-      />
-    </div>
+    </motion.div>
   )
 }
 
-function Player({
-  handle,
-  country,
-  division,
-  rating,
-  tone,
-  alignEnd,
-}: {
-  handle: string
-  country: string
-  division: string
-  rating: number | null
-  tone: 'warm' | 'cold'
-  alignEnd?: boolean
-}) {
+function ResultStat({ label, value, tone }: { label: string; value: string; tone?: 'err' }) {
   return (
-    <div className={`min-w-0 ${alignEnd ? 'md:text-right' : ''}`}>
-      <div className={`h-1 w-16 ${tone === 'warm' ? 'bg-warm' : 'bg-cold'} ${alignEnd ? 'md:ml-auto' : ''}`} />
-      <p className={`mt-4 truncate text-4xl font-black tracking-tight ${tone === 'warm' ? 'text-warm' : 'text-cold'}`}>
-        {handle}
-      </p>
-      <p className="mt-2 text-sm text-dim">
-        <span className="font-mono text-mute">{country}</span> · {division}
-      </p>
-      {rating !== null && <p className="tabular mt-1 font-mono text-2xl font-bold">{rating}</p>}
+    <div className="rounded-xl border border-line bg-ink/40 px-3 py-2">
+      <p className="text-[10px] font-semibold uppercase tracking-wider text-mute">{label}</p>
+      <p className={`tabular mt-0.5 font-mono text-lg font-bold ${tone === 'err' ? 'text-err' : 'text-fg'}`}>{value}</p>
     </div>
   )
 }
 
-function Track({
+function DuelRow({
   label,
-  tone,
-  progress,
   wpm,
-  danger = false,
+  note,
+  winner,
+  me = false,
 }: {
   label: string
-  tone: 'warm' | 'cold'
-  progress: number
   wpm: number
-  danger?: boolean
+  note: string
+  winner: boolean
+  me?: boolean
 }) {
   return (
-    <div className="flex items-center gap-4">
+    <div
+      className={`flex items-center gap-3 rounded-xl border px-3 py-2 ${
+        me ? 'border-warm/40 bg-warm/5' : 'border-line bg-ink/40'
+      }`}
+    >
       <span
-        className={`w-36 shrink-0 truncate text-sm font-semibold transition-colors sm:w-44 ${
-          danger ? 'text-err' : tone === 'warm' ? 'text-warm' : 'text-cold'
+        className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-[11px] font-black ${
+          winner ? 'bg-warm text-warm-ink' : 'bg-raise text-mute'
         }`}
       >
-        {label}
+        {winner ? '1' : '2'}
       </span>
-      <span className="relative h-1.5 flex-1 rounded-full bg-line">
-        <span
-          className={`absolute inset-y-0 left-0 rounded-full transition-colors ${
-            danger ? 'bg-err' : tone === 'warm' ? 'bg-warm' : 'bg-cold'
-          }`}
-          style={{ width: `${progress * 100}%` }}
-        />
-      </span>
-      <span className={`tabular w-16 shrink-0 text-right font-mono text-sm ${danger ? 'text-err' : 'text-dim'}`}>
-        {wpm} wpm
+      <div className="min-w-0 flex-1">
+        <p className={`truncate text-sm font-semibold ${me ? 'text-fg' : 'text-dim'}`}>{label}</p>
+        <p className="text-[11px] text-mute">{note}</p>
+      </div>
+      <span className="tabular font-mono text-sm font-bold text-fg">
+        {wpm} <span className="text-[10px] text-mute">WPM</span>
       </span>
     </div>
   )

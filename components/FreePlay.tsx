@@ -140,9 +140,12 @@ export function FreePlay() {
 
   useEffect(() => {
     if (!result) return
-    if (result.accuracy > 60) playFinishSound()
-    else playLoseSound()
-    setEchoOpen(true)
+    const id = window.setTimeout(() => {
+      if (result.accuracy > 60) playFinishSound()
+      else playLoseSound()
+      setEchoOpen(true)
+    }, 950)
+    return () => window.clearTimeout(id)
   }, [result])
 
   useEffect(() => {

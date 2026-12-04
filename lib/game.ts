@@ -28,6 +28,7 @@ export type Room = {
   category: RoomCategory
   status: RoomStatus
   createdAt: number
+  ringAt?: number
 }
 
 export type GameSettings = {
@@ -341,7 +342,7 @@ export type RoomResult = { ok: true; room: Room } | { ok: false; error: string }
 export function createRoom(input: { visibility: RoomVisibility; category: RoomCategory }): RoomResult {
   const settings = loadSettings()
   const rooms = loadRooms()
-  const me: RoomPlayer = { handle: ME.handle, flag: ME.flag, ready: true, host: true, me: true }
+  const me: RoomPlayer = { handle: ME.handle, flag: ME.flag, ready: false, host: true, me: true }
   const room: Room = {
     roomCode: generateRoomCode(rooms.map((r) => r.roomCode)),
     visibility: input.visibility,
@@ -405,11 +406,53 @@ export function addDemoPlayer(roomCode: string): RoomResult {
   const handle = names.find((name) => !used.has(name)) ?? `guest${room.players.length + 1}`
   const next: Room = {
     ...room,
-    players: [...room.players, bot(handle, 'MA', 62 + Math.floor(Math.random() * 22))],
+    players: [...room.players, bot(handle, 'MA', 62 + Math.floor(Math.random() * 22), false)],
   }
   rooms[index] = next
   saveRooms(rooms)
   return { ok: true, room: next }
+}
+
+export function kickRoomPlayer(roomCode: string, handle: string): RoomResult {
+  const rooms = loadRooms()
+  const index = rooms.findIndex((room) => room.roomCode === roomCode)
+  if (index < 0) return { ok: false, error: 'Room not found.' }
+  const room = rooms[index]
+  if (room.hostHandle !== ME.handle) return { ok: false, error: 'Only the host can remove players.' }
+  const target = room.players.find((player) => player.handle === handle)
+  if (!target) return { ok: false, error: 'Player not found.' }
+  if (target.host || target.me) return { ok: false, error: 'You cannot remove yourself from the room.' }
+  const next: Room = { ...room, players: room.players.filter((player) => player.handle !== handle) }
+  rooms[index] = next
+  saveRooms(rooms)
+  return { ok: true, room: next }
+}
+
+export function ringRoom(roomCode: string): RoomResult {
+  const rooms = loadRooms()
+  const index = rooms.findIndex((room) => room.roomCode === roomCode)
+  if (index < 0) return { ok: false, error: 'Room not found.' }
+  const room = rooms[index]
+  if (room.hostHandle !== ME.handle) return { ok: false, error: 'Only the host can ring the room.' }
+  const next: Room = { ...room, ringAt: Date.now() }
+  rooms[index] = next
+  saveRooms(rooms)
+  return { ok: true, room: next }
+}
+
+/** Demo players “tap ready” a beat after the host rings the bell. */
+export function readyDemoPlayers(roomCode: string): Room | null {
+  const rooms = loadRooms()
+  const index = rooms.findIndex((room) => room.roomCode === roomCode)
+  if (index < 0) return null
+  const room = rooms[index]
+  const next: Room = {
+    ...room,
+    players: room.players.map((player) => (player.me ? player : { ...player, ready: true })),
+  }
+  rooms[index] = next
+  saveRooms(rooms)
+  return next
 }
 
 export function startRoom(roomCode: string): RoomResult {
