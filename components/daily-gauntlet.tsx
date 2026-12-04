@@ -349,12 +349,14 @@ export function DailyGauntlet({
 
       {result && echoOpen && (
         <RunEcho
+          mode="solo"
           title={result.accuracy > 60 ? 'Gauntlet complete!' : 'Keep going'}
           summary={
             result.accuracy > 60
-              ? `${result.wpm} WPM · ${result.accuracy.toFixed(1)}% accuracy`
-              : `${result.wpm} WPM · ${result.accuracy.toFixed(1)}% — under 60%, slow down a little`
+              ? `Daily Gauntlet · ${result.accuracy.toFixed(1)}% accuracy`
+              : 'Under 60% accuracy — slow down a little and try again.'
           }
+          stats={result}
           variant={result.accuracy > 60 ? 'win' : 'loss'}
           reward={
             result.accuracy > 60 && reward?.awarded ? { sparks: reward.sparks, diamonds: reward.diamonds } : null

@@ -488,3 +488,16 @@ export function scoreFor(player: ArenaPlayer, round: number): number {
   if (player.isMe) return 0
   return player.wpm + ((player.handle.length * 3 + round * 11) % 9) - 4
 }
+
+/** Seconds a racer at `wpm` needs to clear `chars` characters. */
+export function finishSecondsFor(wpm: number, chars: number): number {
+  const cps = (Math.max(1, wpm) * 5) / 60
+  return chars / cps
+}
+
+/** Milliseconds until a racer finishes, given chars already typed. */
+export function finishMsFor(wpm: number, chars: number, typedChars = 0, capMs = 5000): number {
+  const remaining = Math.max(0, chars - typedChars)
+  const ms = Math.round(finishSecondsFor(wpm, remaining) * 1000)
+  return Math.min(capMs, ms)
+}

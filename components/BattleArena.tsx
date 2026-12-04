@@ -8,9 +8,10 @@ import { ArrowLeft, Crown, Flame, Play, Radio, Shield, Timer, Trophy, Users, Zap
 
 import { AccountGate } from '@/components/auth/account-gate'
 import { AppFrame } from '@/components/AppFrame'
+import { FinishWait, type WaitPlayer } from '@/components/finish-wait'
 import { RunEcho } from '@/components/run-echo'
 import { TypingStage } from '@/components/play/TypingStage'
-import { useTyping } from '@/hooks/use-typing'
+import { useTyping, type RunStats } from '@/hooks/use-typing'
 import { playFinishSound, playLoseSound } from '@/lib/sound'
 import { useLastRun } from '@/app/providers'
 import { useSession } from '@/lib/session'
@@ -19,14 +20,23 @@ import {
   type ArenaPlayer,
   buildArenaPlayers,
   buildEliminationPlan,
+  finishSecondsFor,
   scoreFor,
   useGameSettings,
 } from '@/lib/game'
 
-type Phase = 'lobby' | 'countdown' | 'racing' | 'roundEnd' | 'done'
+type Phase = 'lobby' | 'countdown' | 'racing' | 'roundWait' | 'roundEnd' | 'done'
 type RoundResult = { scores: Record<string, number>; eliminated: string[]; players: ArenaPlayer[] }
+type PendingResolve = {
+  nextAlive: ArenaPlayer[]
+  final: boolean
+  iAmOut: boolean
+  won: boolean
+  stats: RunStats
+  runId: string
+}
 
-const PHASES: Phase[] = ['lobby', 'countdown', 'racing', 'roundEnd', 'done']
+const PHASES: Phase[] = ['lobby', 'countdown', 'racing', 'roundWait', 'roundEnd', 'done']
 
 export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
   const router = useRouter()
@@ -51,7 +61,12 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
   const [progress, setProgress] = useState<Record<string, number>>({})
   const [finishAccuracy, setFinishAccuracy] = useState(0)
   const [finishWpm, setFinishWpm] = useState(0)
+  const [finishMistakes, setFinishMistakes] = useState(0)
   const [echoOpen, setEchoOpen] = useState(false)
+  const [waitRows, setWaitRows] = useState<WaitPlayer[]>([])
+  const [waitHeadline, setWaitHeadline] = useState('You finished first')
+  const [nextIn, setNextIn] = useState(3)
+  const pendingRef = useRef<PendingResolve | null>(null)
   const doneRef = useRef(false)
   const raceStartRef = useRef<number | null>(null)
   const echoShownRef = useRef(false)
@@ -146,24 +161,72 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
 
     setLast({ scores, eliminated, players: alive })
 
-    const finish = (won: boolean) => {
-      setFinishAccuracy(engine.live.accuracy)
-      setFinishWpm(engine.live.wpm)
-      const myStats = {
-        wpm: myScore,
-        netCpm: myScore * 5,
-        rawCpm: Math.round(myScore * 5.6),
-        accuracy: Math.round(engine.live.accuracy * 10) / 10,
-        mistakes: engine.live.mistakes,
-        consistency: 70,
-        seconds: Math.round(engine.elapsed * 10) / 10,
-        grid: [] as boolean[],
-      }
+    // Capture the run once, the moment the text ends.
+    setFinishAccuracy(engine.live.accuracy)
+    setFinishWpm(engine.live.wpm)
+    setFinishMistakes(engine.live.mistakes)
+    const myStats: RunStats = {
+      wpm: myScore,
+      netCpm: myScore * 5,
+      rawCpm: Math.round(myScore * 5.6),
+      accuracy: Math.round(engine.live.accuracy * 10) / 10,
+      mistakes: engine.live.mistakes,
+      consistency: 70,
+      seconds: Math.round(engine.elapsed * 10) / 10,
+      grid: [] as boolean[],
+    }
+
+    const final = nextAlive.length <= 1 || round + 1 >= settings.brRounds
+    const champion = final ? (nextAlive.length ? nextAlive : ranked.slice(0, 1)) : null
+    const iAmOut = !nextAlive.some((p) => p.isMe)
+    const won = Boolean(champion?.[0]?.isMe)
+
+    // Simulated finish timeline: racers whose pace clears the text before you are already done.
+    const myElapsed = Math.max(0.5, engine.elapsed)
+    const len = Math.max(1, engine.chars.length)
+    const rows: WaitPlayer[] = [...alive]
+      .sort((a, b) => (scores[b.handle] ?? 0) - (scores[a.handle] ?? 0))
+      .map((p) => {
+        if (p.isMe) {
+          return { label: `${p.handle} · you`, flag: p.flag, isMe: true, state: 'finished' as const, wpm: myScore }
+        }
+        const botSec = finishSecondsFor(scores[p.handle] ?? p.wpm, len)
+        const already = botSec <= myElapsed
+        return {
+          label: p.handle,
+          flag: p.flag,
+          state: already ? ('finished' as const) : ('typing' as const),
+          wpm: Math.round(scores[p.handle] ?? p.wpm),
+          finishInMs: already ? 0 : Math.min(5000, Math.max(300, Math.round((botSec - myElapsed) * 1000))),
+        }
+      })
+
+    pendingRef.current = { nextAlive, final, iAmOut, won, stats: myStats, runId: `${Date.now()}` }
+
+    if (engine.progress >= 1) {
+      setWaitRows(rows)
+      setWaitHeadline(iAmOut ? 'Out — watching the rest finish' : 'You finished first')
+      setPhase('roundWait')
+    } else {
+      // The clock ran out before you cleared the text — resolve without the wait beat.
+      resolveWait()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine.finished, phase, alive, myScore, plan, round, settings.brRounds])
+
+  const resolveWait = () => {
+    const pending = pendingRef.current
+    if (!pending) return
+    setAlive(pending.nextAlive)
+    if (pending.final || pending.iAmOut) {
+      const won = pending.final && pending.won
+      setEndReason(pending.final ? 'winner' : 'eliminated')
+      setPhase('done')
       setGlobalLast({
         mode: 'battle-royale',
-        stats: myStats,
+        stats: pending.stats,
         outcome: won ? 'win' : 'loss',
-        runId: `${Date.now()}`,
+        runId: pending.runId,
       })
       if (!echoShownRef.current) {
         echoShownRef.current = true
@@ -171,25 +234,11 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
         else playLoseSound()
         setEchoOpen(true)
       }
-    }
-
-    if (nextAlive.length <= 1 || round + 1 >= settings.brRounds) {
-      const champion = nextAlive.length ? nextAlive : ranked.slice(0, 1)
-      setAlive(champion)
-      setEndReason('winner')
-      setPhase('done')
-      finish(Boolean(champion[0]?.isMe))
-    } else if (!nextAlive.some((p) => p.isMe)) {
-      setAlive(nextAlive)
-      setEndReason('eliminated')
-      setPhase('done')
-      finish(false)
     } else {
-      setAlive(nextAlive)
+      setNextIn(3)
       setPhase('roundEnd')
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine.finished, phase, alive, myScore, plan, round, settings.brRounds])
+  }
 
   const start = () => {
     if (forceLobby && !guestPreview) {
@@ -206,7 +255,9 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
     setProgress({})
     setFinishAccuracy(0)
     setFinishWpm(0)
+    setFinishMistakes(0)
     setEchoOpen(false)
+    setNextIn(3)
     setCount(3)
     engine.reset()
     setPhase('countdown')
@@ -229,10 +280,23 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
     setRound(nextRound)
     setText(ARENA_TEXTS[nextRound % ARENA_TEXTS.length])
     setProgress({})
+    setNextIn(3)
     setCount(3)
     engine.reset()
     setPhase('countdown')
   }
+
+  // Auto-advance the round reveal with a 3·2·1 countdown.
+  useEffect(() => {
+    if (phase !== 'roundEnd') return
+    if (nextIn <= 0) {
+      next()
+      return
+    }
+    const id = window.setTimeout(() => setNextIn((n) => n - 1), 1000)
+    return () => window.clearTimeout(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, nextIn])
 
   const finalRows = useMemo(() => {
     const source = last.players.length ? last.players : alive
@@ -587,6 +651,19 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
             </motion.div>
           )}
 
+          {phase === 'roundWait' && (
+            <div className="fixed inset-0 z-40 flex items-center justify-center bg-ink/70 px-4 backdrop-blur-md">
+              <FinishWait
+                eyebrow={`Round ${round + 1} · waiting for the arena`}
+                headline={waitHeadline}
+                myWpm={Math.round(myScore)}
+                players={waitRows}
+                onDone={resolveWait}
+                onSkip={resolveWait}
+              />
+            </div>
+          )}
+
           {phase === 'roundEnd' && (
             <RoundPanel
               title={`Round ${round + 1} complete`}
@@ -595,6 +672,7 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
               players={last.players}
               eliminated={last.eliminated}
               actionLabel="Next round"
+              autoIn={nextIn}
               onAction={next}
             />
           )}
@@ -695,14 +773,22 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
 
       {phase === 'done' && echoOpen && (
         <RunEcho
+          mode="arena"
           title={
             endReason === 'eliminated'
-              ? 'Arena complete'
+              ? 'Eliminated'
               : winner?.isMe
                 ? 'You win!'
                 : 'Arena complete'
           }
-          summary={`${finishWpm} WPM · ${finishAccuracy.toFixed(1)}% accuracy`}
+          summary={
+            endReason === 'eliminated'
+              ? `Out in round ${round + 1} · ${winner ? `${winner.handle} took the arena` : 'no champion'}`
+              : winner?.isMe
+                ? 'Last one standing. The arena is yours.'
+                : `${winner?.handle ?? 'A champion'} takes the arena.`
+          }
+          stats={{ wpm: finishWpm, accuracy: finishAccuracy, mistakes: finishMistakes }}
           variant={endReason === 'winner' && winner?.isMe ? 'win' : 'loss'}
           actions={[
             { label: 'Play again', onClick: () => start(), variant: 'primary' },
@@ -874,6 +960,7 @@ function RoundPanel({
   players,
   eliminated,
   actionLabel,
+  autoIn = 0,
   onAction,
 }: {
   title: string
@@ -882,6 +969,7 @@ function RoundPanel({
   players: ArenaPlayer[]
   eliminated: string[]
   actionLabel: string
+  autoIn?: number
   onAction: () => void
 }) {
   const ranked = [...players].sort((a, b) => (scores[b.handle] ?? 0) - (scores[a.handle] ?? 0))
@@ -963,6 +1051,7 @@ function RoundPanel({
       >
         <Play className="h-4 w-4" />
         {actionLabel}
+        {autoIn > 0 && <span className="tabular font-mono text-xs opacity-80">· {autoIn}s</span>}
       </motion.button>
     </motion.div>
   )

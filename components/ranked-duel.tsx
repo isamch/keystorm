@@ -7,8 +7,10 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeft, ArrowRight, Clock, Ghost, Lock, ShieldCheck, User, X } from 'lucide-react'
 
 import { AppFrame } from '@/components/AppFrame'
+import { FinishWait } from '@/components/finish-wait'
 import { RunEcho } from '@/components/run-echo'
 import { TypingStage } from '@/components/play/TypingStage'
+import { finishMsFor } from '@/lib/game'
 import { useLastRun } from '@/app/providers'
 import { completeRun } from '@/lib/complete-run'
 import { playFinishSound, playLoseSound } from '@/lib/sound'
@@ -25,7 +27,7 @@ type Props = {
   challenging?: string
 }
 
-type Phase = 'lobby' | 'searching' | 'countdown' | 'racing' | 'done'
+type Phase = 'lobby' | 'searching' | 'countdown' | 'racing' | 'waiting' | 'done'
 type Mode = 'human' | 'bot'
 type BotLevel = 'beginner' | 'easy' | 'medium' | 'hard' | 'expert'
 
@@ -53,6 +55,7 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
   const [outcome, setOutcome] = useState<'win' | 'loss' | null>(null)
   const [echoOpen, setEchoOpen] = useState(false)
   const [endStats, setEndStats] = useState<RunStats | null>(null)
+  const [oppEtaMs, setOppEtaMs] = useState(0)
   const [botLevel, setBotLevel] = useState<BotLevel>('medium')
   const raceStart = useRef<number | null>(null)
 
@@ -77,13 +80,19 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
     if (mode === 'human') setMode('bot')
   }, [identityReady, signedIn, humanIntent, mode])
 
+  const reveal = (result: 'win' | 'loss') => {
+    setPhase('done')
+    setEchoOpen(true)
+    if (result === 'win') playFinishSound()
+    else playLoseSound()
+  }
+
   const end = (s: RunStats, forced?: 'win' | 'loss') => {
     if (outcome) return
     const myCorrect = Math.round((s.netCpm * s.seconds) / 60)
     const result = forced ?? (myCorrect >= oppIndex ? 'win' : 'loss')
     setOutcome(result)
     setEndStats(s)
-    setPhase('done')
     const run = { mode: 'duel' as const, stats: s, outcome: result, opponent: opp, duration: limit, runId: newRunId() }
     setLast(run)
     if (signedIn) {
@@ -91,9 +100,18 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
         .then(setLast)
         .catch(() => {})
     }
-    if (result === 'win') playFinishSound()
-    else playLoseSound()
-    setEchoOpen(true)
+
+    // If the ghost is still typing, hold on a "waiting for opponent" beat first.
+    const len = engine.chars.length
+    const remainingChars = Math.max(0, len - oppIndex)
+    const etaMs = finishMsFor(opp.wpm, len, oppIndex, 5000)
+    const completedText = engine.progress >= 1
+    if (result === 'win' && completedText && remainingChars > 2 && etaMs > 400) {
+      setOppEtaMs(etaMs)
+      setPhase('waiting')
+    } else {
+      reveal(result)
+    }
   }
 
   const engine = useTyping(setup.text, {
@@ -201,6 +219,7 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
     setOppIndex(0)
     setOutcome(null)
     setEndStats(null)
+    setOppEtaMs(0)
     setEchoOpen(false)
     setPhase('searching')
   }
@@ -219,6 +238,7 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
     setOppIndex(0)
     setOutcome(null)
     setEndStats(null)
+    setOppEtaMs(0)
     setEchoOpen(false)
     setPhase('lobby')
   }
@@ -266,7 +286,7 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
 
         {phase === 'countdown' && <Countdown count={count} opp={opp} me={setup.me} myHandle={myHandle} signedIn={signedIn} />}
 
-        {(phase === 'racing' || phase === 'done') && (
+        {(phase === 'racing' || phase === 'waiting' || phase === 'done') && (
           <div className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col px-5 py-8 sm:px-8 sm:py-10">
             <div className="mb-4 flex shrink-0 items-center justify-between gap-3">
               <Link
@@ -319,13 +339,30 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
               started={engine.started}
               ghostIndex={oppIndex}
               next={racing ? engine.chars[engine.index] : undefined}
-              showKeyboard={phase !== 'done'}
+              showKeyboard={phase === 'racing'}
             />
+
+            {phase === 'waiting' && endStats && (
+              <div className="fixed inset-0 z-40 flex items-center justify-center bg-ink/70 px-4 backdrop-blur-md">
+                <FinishWait
+                  eyebrow="Duel · waiting for opponent"
+                  myWpm={endStats.wpm}
+                  players={[
+                    { label: `${myHandle} · you`, isMe: true, state: 'finished', wpm: endStats.wpm },
+                    { label: opp.handle, flag: opp.flag, state: 'typing', wpm: opp.wpm, finishInMs: oppEtaMs },
+                  ]}
+                  onDone={() => reveal(outcome ?? 'loss')}
+                  onSkip={() => reveal(outcome ?? 'loss')}
+                />
+              </div>
+            )}
 
             {phase === 'done' && echoOpen && endStats && (
               <RunEcho
-                title={outcome === 'win' ? 'Victory!' : 'Race finished'}
-                summary={`${endStats.wpm} WPM · ${endStats.accuracy.toFixed(1)}% accuracy`}
+                mode="duel"
+                title={outcome === 'win' ? 'Victory!' : 'Defeat'}
+                summary={mode === 'bot' ? `vs ${opp.handle} · practice` : `vs ${opp.handle} · ranked`}
+                stats={endStats}
                 variant={outcome === 'win' ? 'win' : 'loss'}
                 placement={
                   outcome === 'win'
