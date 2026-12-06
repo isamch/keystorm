@@ -46,12 +46,14 @@ export function ResultCoach({ guest = false, modeOverride }: Props) {
   const grid = stats.grid
   const percentile = Math.max(1, Math.min(99, Math.round(100 - stats.wpm * 0.85)))
   const opponent: Opponent = last?.opponent ?? OPPONENTS.human
+  const rated = Boolean(opponent.rated)
   const duration = last?.duration ?? 60
 
   const copyDuel = async () => {
-    const line = `Keystorm ${opponent.isBot ? 'practice' : 'ranked'} duel · ${stats.wpm} WPM vs ${opponent.handle} · ${
+    const delta = last?.ratingDelta ?? 0
+    const line = `Keystorm ${rated ? 'ranked' : 'practice'} duel · ${stats.wpm} WPM vs ${opponent.handle} · ${
       won ? 'won' : 'lost'
-    } · Top ${percentile}%`
+    }${rated ? ` · ${delta > 0 ? '+' : ''}${delta} rating` : ''}`
     try {
       await navigator.clipboard.writeText(line)
     } catch {}
@@ -68,11 +70,15 @@ export function ResultCoach({ guest = false, modeOverride }: Props) {
             <p className="text-sm font-medium text-mute">
               {isDuel ? (
                 <>
-                  {opponent.isBot ? 'Practice duel' : 'Ranked duel'} · {duration}s · vs{' '}
+                  {rated ? 'Ranked duel' : 'Practice duel'} · {duration}s · vs{' '}
                   <span className="text-cold">{opponent.handle}</span>
                 </>
               ) : isArena ? (
-                <>Battle Royale · placement run</>
+                <>
+                  Battle Royale
+                  {last?.placement ? ` · placed #${last.placement}` : ' · placement run'}
+                  {last?.totalPlayers ? ` of ${last.totalPlayers}` : ''}
+                </>
               ) : isFreeplay ? (
                 <>Free play · unranked</>
               ) : (
@@ -88,11 +94,21 @@ export function ResultCoach({ guest = false, modeOverride }: Props) {
                   {isArena ? (won ? 'Champion' : 'Eliminated') : won ? 'Victory' : 'Defeat'}
                 </h1>
                 {isDuel &&
-                  (opponent.isBot ? (
-                    <span className="text-sm text-mute">Unrated · practice</span>
+                  (rated ? (
+                    <RatingDelta delta={last?.ratingDelta ?? 0} rating={last?.myRating} />
                   ) : (
-                    <RatingDelta delta={won ? 14 : -11} />
+                    <span className="text-sm text-mute">Unrated · practice</span>
                   ))}
+                {isArena && last?.rp != null && (
+                  <span
+                    className={`font-mono text-sm font-bold ${
+                      last.rpDelta && last.rpDelta < 0 ? 'text-err' : 'text-warm'
+                    }`}
+                  >
+                    {last.rpDelta ? `${last.rpDelta > 0 ? '+' : ''}${last.rpDelta} RP · ` : ''}
+                    {last.rp.toLocaleString('en-US')} RP total
+                  </span>
+                )}
               </div>
             )}
 
@@ -107,7 +123,15 @@ export function ResultCoach({ guest = false, modeOverride }: Props) {
                 </span>
               </div>
               <p className="pb-3 text-lg text-dim">
-                <span className="font-bold text-fg">Top {percentile}%</span> {isDuel ? 'of Diamond' : 'of players today'}
+                {isDuel ? (
+                  <>
+                    vs <span className="font-bold text-fg">@{opponent.handle}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="font-bold text-fg">Top {percentile}%</span> of players today
+                  </>
+                )}
               </p>
             </div>
 
@@ -117,7 +141,10 @@ export function ResultCoach({ guest = false, modeOverride }: Props) {
               <Metric label="Consistency" value={`${stats.consistency}%`} />
               <Metric label="Net CPM" value={stats.netCpm} />
               <Metric label="Raw CPM" value={stats.rawCpm} />
-              <Metric label="Wrong keys" value={stats.mistakes ?? 0} />
+              <Metric
+                label="Wrong keys"
+                value={stats.mistakes != null && stats.mistakes >= 0 ? stats.mistakes : '—'}
+              />
             </dl>
 
             {reward?.awarded && (
@@ -169,7 +196,12 @@ export function ResultCoach({ guest = false, modeOverride }: Props) {
           <aside className="min-w-0 lg:sticky lg:top-0 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
             {isDuel ? (
               <>
-                <HeadToHead wpm={stats.wpm} accuracy={stats.accuracy} won={won} opp={opponent} />
+                <HeadToHead
+                  stats={stats}
+                  myHandle={last?.myHandle ?? 'You'}
+                  myRating={last?.myRating}
+                  opp={opponent}
+                />
                 <button
                   onClick={copyDuel}
                   className="mt-5 flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-line px-4 py-2.5 text-sm font-semibold text-fg transition-colors duration-150 ease-out hover:bg-raise"
@@ -196,7 +228,9 @@ export function ResultCoach({ guest = false, modeOverride }: Props) {
                   </div>
                   <div className="flex items-center justify-between">
                     <dt className="text-mute">Wrong keys</dt>
-                    <dd className="tabular font-mono font-bold text-err">{stats.mistakes ?? 0}</dd>
+                    <dd className="tabular font-mono font-bold text-err">
+                      {stats.mistakes != null && stats.mistakes >= 0 ? stats.mistakes : '—'}
+                    </dd>
                   </div>
                 </dl>
                 <p className="mt-4 text-xs leading-relaxed text-mute">
@@ -265,7 +299,7 @@ export function ResultCoach({ guest = false, modeOverride }: Props) {
   )
 }
 
-function RatingDelta({ delta }: { delta: number }) {
+function RatingDelta({ delta, rating }: { delta: number; rating?: number }) {
   const reduce = useReducedMotion()
   const [shown, setShown] = useState(reduce ? delta : 0)
   useEffect(() => {
@@ -280,9 +314,11 @@ function RatingDelta({ delta }: { delta: number }) {
         {up ? '+' : '−'}
         {Math.abs(shown)}
       </span>
-      <span className="tabular text-sm text-mute">
-        {ME.rating} → {ME.rating + delta}
-      </span>
+      {rating != null && (
+        <span className="tabular text-sm text-mute">
+          {rating - delta} → {rating}
+        </span>
+      )}
     </span>
   )
 }
@@ -296,21 +332,33 @@ function Metric({ label, value }: { label: string; value: React.ReactNode }) {
   )
 }
 
-function HeadToHead({ wpm, accuracy, won, opp }: { wpm: number; accuracy: number; won: boolean; opp: Opponent }) {
-  const oppWpm = won ? wpm - 6 : wpm + 5
+function HeadToHead({
+  stats,
+  myHandle,
+  myRating,
+  opp,
+}: {
+  stats: RunStats
+  myHandle: string
+  myRating?: number
+  opp: Opponent
+}) {
+  const oppAccuracy = opp.accuracy != null ? `${opp.accuracy.toFixed(1)}%` : '—'
+  const oppConsistency = opp.consistency != null ? `${opp.consistency}%` : '—'
+  const oppWpm = opp.accuracy != null && opp.wpm > 0 ? String(opp.wpm) : '—'
   const rows = [
-    { k: 'Net WPM', me: wpm, them: oppWpm },
-    { k: 'Accuracy', me: `${accuracy.toFixed(1)}%`, them: '96.2%' },
-    { k: 'Consistency', me: '82%', them: '77%' },
-    { k: 'Rating', me: ME.rating, them: opp.isBot ? '—' : opp.rating },
+    { k: 'Net WPM', me: String(stats.wpm), them: oppWpm },
+    { k: 'Accuracy', me: `${stats.accuracy.toFixed(1)}%`, them: oppAccuracy },
+    { k: 'Consistency', me: `${stats.consistency}%`, them: oppConsistency },
+    { k: 'Rating', me: myRating != null ? String(myRating) : '—', them: opp.rated ? String(opp.rating) : '—' },
   ]
   return (
     <div>
       <h2 className="mb-4 text-sm font-semibold text-dim">Head to head</h2>
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-line pb-4">
-        <span className="font-bold text-warm">{ME.handle}</span>
+        <span className="truncate font-bold text-warm">{myHandle}</span>
         <span className="font-mono text-xs text-mute">vs</span>
-        <span className="text-right font-bold text-cold">{opp.handle}</span>
+        <span className="truncate text-right font-bold text-cold">{opp.handle}</span>
       </div>
       <dl>
         {rows.map((r) => (
@@ -322,16 +370,15 @@ function HeadToHead({ wpm, accuracy, won, opp }: { wpm: number; accuracy: number
         ))}
       </dl>
       <p className="mt-4 text-sm text-dim">
-        {opp.isBot ? (
-          <>Practice run — your rating did not change. Season record {ME.season.wins}–{ME.season.losses}.</>
-        ) : (
+        {!opp.rated ? (
+          <>Practice run — your rating did not change.</>
+        ) : myRating != null ? (
           <>
             You and <span className="text-cold">{opp.handle}</span> are now{' '}
-            <span className="font-semibold text-fg">
-              {Math.abs(opp.rating - ME.rating - (won ? 14 : -11))} rating
-            </span>{' '}
-            apart. Season record {ME.season.wins}–{ME.season.losses}.
+            <span className="font-semibold text-fg">{Math.abs(myRating - opp.rating)} rating</span> apart.
           </>
+        ) : (
+          <>Ranked duel complete.</>
         )}
       </p>
     </div>

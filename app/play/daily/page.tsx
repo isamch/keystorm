@@ -9,7 +9,7 @@ const LANGS: Lang[] = ['en', 'ar', 'fr', 'arabizi', 'es', 'zgh']
 
 export const metadata: Metadata = {
   title: 'Daily Gauntlet — Keystorm',
-  description: 'A fresh short text every run, three attempts, and rewards based on your result. Today unlocks in a few hours.',
+  description: 'The same short text for everyone today, three attempts, and rewards based on your result. Today unlocks in a few hours.',
 }
 
 type Props = {

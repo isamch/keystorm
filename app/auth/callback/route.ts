@@ -1,16 +1,13 @@
 import { NextResponse } from 'next/server'
 
+import { safeNextPath } from '@/lib/safe-redirect'
 import { isSupabaseConfigured } from '@/lib/supabase/config'
 import { getSupabaseServerClient } from '@/lib/supabase/server'
-
-function safeNext(value: string | null) {
-  return value && value.startsWith('/') && !value.startsWith('//') ? value : '/play'
-}
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get('code')
-  const next = safeNext(searchParams.get('next'))
+  const next = safeNextPath(searchParams.get('next'))
 
   if (isSupabaseConfigured() && code) {
     const supabase = await getSupabaseServerClient()

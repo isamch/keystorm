@@ -48,7 +48,14 @@ export type LastRun = {
   outcome?: Outcome
   opponent?: Opponent
   duration?: number
+  ratingDelta?: number
   reward?: RunReward
+  placement?: number
+  totalPlayers?: number
+  rp?: number
+  rpDelta?: number
+  myHandle?: string
+  myRating?: number
 }
 
 export type LangMeta = {
@@ -113,6 +120,12 @@ export type Opponent = {
   division: string
   wpm: number
   isBot: boolean
+  /** True only when the server owns the match and can rate the result. */
+  rated: boolean
+  /** Real opponent metrics, when the server recorded them. */
+  accuracy?: number
+  consistency?: number
+  netCpm?: number
 }
 
 export type Me = {
@@ -136,6 +149,7 @@ export type Me = {
   }
   globalRank: number
   countryRank: number
+  rp?: number
 }
 
 export type GauntletData = {
@@ -159,6 +173,18 @@ export type ProfileData = {
   recentRuns: RecentRun[]
   rivals: RivalRow[]
   joined: string
+}
+
+export type ArenaLeaderRow = {
+  rank: number
+  handle: string
+  flag: string
+  rp: number
+}
+
+export type ArenaLeaderboardData = {
+  rows: ArenaLeaderRow[]
+  me: { handle: string; rp: number; rank: number } | null
 }
 
 export type DuelSetup = {

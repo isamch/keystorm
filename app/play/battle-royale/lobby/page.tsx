@@ -1,12 +1,12 @@
 import type { Metadata } from 'next'
 
-import { BattleArena } from '@/components/BattleArena'
+import { BattleRoyale } from '@/components/BattleRoyale'
 
 export const metadata: Metadata = {
   title: 'Battle Royale lobby — Keystorm',
-  description: 'Join the elimination arena lobby and get ready for the next match.',
+  description: 'Ready up, wait for the server countdown, and meet the players before the arena starts.',
 }
 
 export default function ArenaLobbyPage() {
-  return <BattleArena forceLobby />
+  return <BattleRoyale forceLobby />
 }

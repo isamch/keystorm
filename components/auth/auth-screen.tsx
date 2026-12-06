@@ -19,6 +19,7 @@ import { CosmicBackdrop } from '@/components/CosmicBackdrop'
 import { TopBar } from '@/components/TopBar'
 import { DEMO_WALLET } from '@/lib/mock-data'
 import { handleFromEmail, saveSession } from '@/lib/session'
+import { safeNextPath } from '@/lib/safe-redirect'
 import { isSupabaseConfigured } from '@/lib/supabase/config'
 import { getSupabaseBrowserClient } from '@/lib/supabase/client'
 
@@ -38,7 +39,7 @@ export function AuthScreen({ mode, next }: { mode: AuthMode; next?: string }) {
 
   const isRegister = activeMode === 'register'
   const configured = isSupabaseConfigured()
-  const redirectTo = next && next.startsWith('/') && !next.startsWith('//') ? next : '/play'
+  const redirectTo = safeNextPath(next)
 
   const finish = (userName: string, userEmail: string, provider: 'google' | 'email') => {
     saveSession({

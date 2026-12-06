@@ -11,6 +11,8 @@ import type { Wallet } from '@/lib/types'
 export type SessionRole = 'owner' | 'admin' | 'player'
 
 export type SessionUser = {
+  /** Supabase auth user id. Present only for real, server-backed sessions. */
+  id?: string
   name: string
   handle: string
   email: string
@@ -157,6 +159,7 @@ function sessionFromUser(user: User | null): SessionUser | null {
   const email = user.email ?? ''
   const name = String(metadata.name ?? metadata.full_name ?? email.split('@')[0] ?? 'Player')
   return {
+    id: user.id,
     name,
     handle: String(metadata.handle ?? handleFromEmail(email)),
     email,

@@ -145,6 +145,14 @@ export function Profile({ data }: Props) {
                     <Flame className="h-5 w-5 text-warm" /> {me.streak}
                   </dd>
                 </div>
+                {me.rp != null && (
+                  <div>
+                    <dt className="text-xs text-mute">Arena RP</dt>
+                    <dd className="tabular mt-1.5 flex items-center gap-1.5 font-mono text-2xl font-bold text-warm">
+                      <Trophy className="h-5 w-5" /> {me.rp.toLocaleString('en-US')}
+                    </dd>
+                  </div>
+                )}
               </dl>
             </div>
 

@@ -122,14 +122,58 @@ security definer set search_path = public
 as $$
 declare
   v_user uuid := auth.uid();
+  v_run_mode text;
+  v_run_wpm integer;
+  v_run_accuracy numeric;
   v_sparks integer;
   v_diamonds integer;
   v_awarded boolean := false;
   v_diamonds_balance integer;
   v_sparks_balance integer;
+  v_daily_rewards integer;
+  v_duel_rewards integer;
+  v_daily_reward_cap constant integer := 3;
+  v_duel_reward_cap constant integer := 30;
 begin
   if v_user is null then
     raise exception 'Not authenticated';
+  end if;
+
+  if p_run_id is null then
+    raise exception 'Missing run id';
+  end if;
+
+  select mode, wpm, accuracy
+    into v_run_mode, v_run_wpm, v_run_accuracy
+  from public.runs
+  where run_id = p_run_id and user_id = v_user;
+
+  if not found then
+    raise exception 'Run not found for this account';
+  end if;
+
+  if v_run_mode <> p_mode then
+    raise exception 'Run mode mismatch';
+  end if;
+
+  -- Idempotent retry: do not count an already-paid run against the daily cap.
+  if exists (
+    select 1 from public.wallet_transactions
+    where user_id = v_user and run_id = p_run_id
+  ) then
+    select diamonds, sparks into v_diamonds_balance, v_sparks_balance
+    from public.profiles
+    where id = v_user;
+
+    return jsonb_build_object(
+      'awarded', false,
+      'sparks', 0,
+      'diamonds', 0,
+      'wallet', jsonb_build_object(
+        'diamonds', coalesce(v_diamonds_balance, 0),
+        'sparks', coalesce(v_sparks_balance, 0)
+      )
+    );
   end if;
 
   select sparks, diamonds into v_sparks, v_diamonds
@@ -141,18 +185,38 @@ begin
   end if;
 
   if p_mode = 'daily' then
+    select count(*) into v_daily_rewards
+    from public.wallet_transactions
+    where user_id = v_user
+      and mode = 'daily'
+      and created_at >= date_trunc('day', now());
+
+    if v_daily_rewards >= v_daily_reward_cap then
+      raise exception 'Daily reward limit reached';
+    end if;
+
     v_sparks := v_sparks
-      + (greatest(0, least(coalesce(p_wpm, 0), 200)) / 25)
-      + floor(greatest(0, least(coalesce(p_accuracy, 0), 100)) / 20)::int;
+      + (greatest(0, least(coalesce(v_run_wpm, 0), 200)) / 25)
+      + floor(greatest(0, least(coalesce(v_run_accuracy, 0), 100)) / 20)::int;
 
     v_diamonds := least(
       v_diamonds,
       greatest(
         0,
-        floor((greatest(coalesce(p_wpm, 0), 0) - 20) / 20.0)
-        + floor((greatest(coalesce(p_accuracy, 0), 0) - 85) / 5.0)
+        floor((greatest(coalesce(v_run_wpm, 0), 0) - 20) / 20.0)
+        + floor((greatest(coalesce(v_run_accuracy, 0), 0) - 85) / 5.0)
       )::int
     );
+  else
+    select count(*) into v_duel_rewards
+    from public.wallet_transactions
+    where user_id = v_user
+      and mode = 'duel'
+      and created_at >= date_trunc('day', now());
+
+    if v_duel_rewards >= v_duel_reward_cap then
+      raise exception 'Duel reward limit reached';
+    end if;
   end if;
 
   insert into public.wallet_transactions (user_id, run_id, mode, sparks, diamonds)
@@ -241,6 +305,9 @@ create table if not exists public.runs (
   unique (user_id, run_id)
 );
 
+alter table public.runs
+  add column if not exists rated boolean not null default false;
+
 alter table public.runs enable row level security;
 
 drop policy if exists "Runs are viewable by everyone" on public.runs;
@@ -270,17 +337,45 @@ as $$
 declare
   v_user uuid := auth.uid();
   v_saved boolean := false;
+  v_exists boolean := false;
   v_delta integer := 0;
+  v_daily_runs integer;
+  v_daily_attempt_cap constant integer := 3;
 begin
   if v_user is null then
     raise exception 'Not authenticated';
   end if;
 
-  if p_mode not in ('daily', 'duel') then
+  if p_run_id is null then
+    raise exception 'Missing run id';
+  end if;
+
+  select exists(
+    select 1 from public.runs
+    where user_id = v_user and run_id = p_run_id
+  ) into v_exists;
+
+  if v_exists then
+    return jsonb_build_object('saved', false, 'exists', true, 'ratingDelta', 0);
+  end if;
+
+  if p_mode is null or p_mode not in ('daily', 'duel') then
     raise exception 'Invalid run mode';
   end if;
 
-  if p_wpm < 0 or p_wpm > 400 or p_accuracy < 0 or p_accuracy > 100 or p_seconds <= 0 then
+  if p_wpm is null or p_net_cpm is null or p_raw_cpm is null
+     or p_accuracy is null or p_consistency is null or p_seconds is null then
+    raise exception 'Missing run stats';
+  end if;
+
+  if p_wpm < 0 or p_wpm > 400
+     or p_net_cpm < 0 or p_net_cpm > 2000
+     or p_raw_cpm < 0 or p_raw_cpm > 2400
+     or p_raw_cpm < p_net_cpm
+     or abs(p_net_cpm - (p_wpm * 5)) > 10
+     or p_accuracy < 0 or p_accuracy > 100
+     or p_consistency < 0 or p_consistency > 100
+     or p_seconds < 1 or p_seconds > 600 then
     raise exception 'Invalid run stats';
   end if;
 
@@ -288,21 +383,39 @@ begin
     raise exception 'Invalid outcome';
   end if;
 
-  if p_rated and p_mode = 'duel' and p_outcome is not null then
-    v_delta := case when p_outcome = 'win' then 14 else -11 end;
+  if p_rated and p_mode <> 'duel' then
+    raise exception 'Only duels can be rated';
   end if;
 
+  if p_mode = 'daily' then
+    select count(*) into v_daily_runs
+    from public.runs
+    where user_id = v_user
+      and mode = 'daily'
+      and created_at >= date_trunc('day', now());
+
+    if v_daily_runs >= v_daily_attempt_cap then
+      raise exception 'Daily attempts used';
+    end if;
+  end if;
+
+  -- Rating stays at zero until a server-owned match can prove the result.
+  -- p_rated is accepted for client compatibility but deliberately ignored.
+  v_delta := 0;
+
   insert into public.runs (
-    run_id, user_id, mode, wpm, net_cpm, raw_cpm, accuracy, consistency, seconds, outcome, opponent, rating_delta
+    run_id, user_id, mode, wpm, net_cpm, raw_cpm, accuracy, consistency,
+    seconds, outcome, opponent, rating_delta, rated
   )
   values (
-    p_run_id, v_user, p_mode, p_wpm, p_net_cpm, p_raw_cpm, p_accuracy, p_consistency, p_seconds, p_outcome, p_opponent, v_delta
+    p_run_id, v_user, p_mode, p_wpm, p_net_cpm, p_raw_cpm, p_accuracy,
+    p_consistency, p_seconds, p_outcome, p_opponent, v_delta, false
   )
   on conflict (user_id, run_id) do nothing;
 
   v_saved := found;
 
-  return jsonb_build_object('saved', v_saved, 'ratingDelta', v_delta);
+  return jsonb_build_object('saved', v_saved, 'exists', v_exists, 'ratingDelta', v_delta);
 end;
 $$;
 
@@ -334,4 +447,5 @@ create index if not exists profiles_role_idx on public.profiles(role);
 create index if not exists profiles_handle_idx on public.profiles(handle);
 create index if not exists wallet_transactions_user_idx on public.wallet_transactions(user_id, created_at desc);
 create index if not exists runs_user_created_idx on public.runs(user_id, created_at desc);
+create index if not exists runs_user_mode_created_idx on public.runs(user_id, mode, created_at desc);
 create index if not exists runs_rating_idx on public.runs(mode, rating_delta);

@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { type NextRequest, NextResponse } from 'next/server'
 
+import { safeNextPath } from '../safe-redirect'
 import { isSupabaseConfigured, supabaseConfig } from './config'
 
 export async function updateSupabaseSession(request: NextRequest) {
@@ -64,10 +65,12 @@ export async function updateSupabaseSession(request: NextRequest) {
   }
 
   if (isAuth && user) {
-    const nextParam = request.nextUrl.searchParams.get('next')
+    const nextParam = safeNextPath(request.nextUrl.searchParams.get('next'))
     const redirect = request.nextUrl.clone()
-    redirect.pathname = nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//') ? nextParam : '/play'
-    redirect.search = ''
+    const parsed = new URL(nextParam, request.nextUrl.origin)
+    redirect.pathname = parsed.pathname
+    redirect.search = parsed.search
+    redirect.hash = parsed.hash
     return NextResponse.redirect(redirect)
   }
 

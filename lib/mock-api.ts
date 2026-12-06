@@ -164,6 +164,7 @@ export async function getDuelSetup(handle?: string): Promise<DuelSetup> {
             ? Math.max(60, Math.round(rival.rating / 16))
             : Math.round(ME.medianWpm * 1.02),
         isBot: false,
+        rated: false,
       }
     : OPPONENTS.human
   return {

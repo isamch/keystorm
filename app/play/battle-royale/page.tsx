@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 
-import { BattleArena } from '@/components/BattleArena'
+import { BattleRoyale } from '@/components/BattleRoyale'
 
 export const metadata: Metadata = {
   title: 'Battle Royale — Keystorm',
@@ -8,5 +8,5 @@ export const metadata: Metadata = {
 }
 
 export default function ArenaPage() {
-  return <BattleArena />
+  return <BattleRoyale />
 }

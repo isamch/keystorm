@@ -17,6 +17,8 @@ import { completeRun } from '@/lib/complete-run'
 import { randomDailyText } from '@/lib/daily-texts'
 import { playFinishSound, playLoseSound } from '@/lib/sound'
 import { newRunId } from '@/lib/run-id'
+import { isSupabaseConfigured } from '@/lib/supabase/config'
+import { TEXT_CATEGORY_LABELS, fetchDailyText, type RaceText } from '@/lib/text-corpus'
 import type { LastRun, RunReward } from '@/lib/types'
 import { useTyping, type RunStats } from '@/hooks/use-typing'
 import type { GauntletData, Lang } from '@/lib/types'
@@ -53,6 +55,8 @@ export function DailyGauntlet({
   const signedIn = Boolean(session)
   const [lang, setLang] = useState<Lang>(initialLang)
   const [text, setText] = useState(() => initialText ?? randomDailyText(initialLang))
+  const [raceText, setRaceText] = useState<RaceText | null>(null)
+  const [textLoading, setTextLoading] = useState(() => isSupabaseConfigured())
   const [result, setResult] = useState<RunStats | null>(null)
   const [reward, setReward] = useState<RunReward | null>(null)
   const [echoOpen, setEchoOpen] = useState(false)
@@ -75,10 +79,42 @@ export function DailyGauntlet({
     } catch {}
   }, [storageKey, attemptsUsed])
 
+  useEffect(() => {
+    if (!isSupabaseConfigured()) {
+      setRaceText(null)
+      setTextLoading(false)
+      return
+    }
+
+    let active = true
+    setTextLoading(true)
+
+    fetchDailyText(lang)
+      .then(({ text: next }) => {
+        if (!active) return
+        if (next) {
+          setRaceText(next)
+          setText(next.content)
+        } else {
+          setRaceText(null)
+        }
+      })
+      .catch(() => {
+        if (active) setRaceText(null)
+      })
+      .finally(() => {
+        if (active) setTextLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [lang])
+
   const meta = data.langs.find((l) => l.id === lang)!
   const outOfAttempts = runs >= MAX_ATTEMPTS && !result
   const engine = useTyping(text, {
-    enabled: signedIn && !result && !outOfAttempts,
+    enabled: signedIn && !result && !outOfAttempts && !textLoading,
     onFinish: (s) => {
       const nextRuns = Math.min(MAX_ATTEMPTS, runs + 1)
       const nextBest = best === null ? s.wpm : Math.max(best, s.wpm)
@@ -122,7 +158,7 @@ export function DailyGauntlet({
     setEchoOpen(false)
     setFinishReady(false)
     echoOpenedRef.current = false
-    setText((current) => randomDailyText(lang, current))
+    if (!raceText) setText((current) => randomDailyText(lang, current))
     engine.reset()
   }
 
@@ -134,7 +170,8 @@ export function DailyGauntlet({
     setEchoOpen(false)
     setFinishReady(false)
     echoOpenedRef.current = false
-    setText((current) => randomDailyText(lang, current))
+    if (!raceText) setText((current) => randomDailyText(lang, current))
+    engine.reset()
     try {
       window.localStorage.removeItem(storageKey)
     } catch {}
@@ -185,7 +222,9 @@ export function DailyGauntlet({
                 Daily Gauntlet <span className="text-warm">#{data.meta.number}</span>
               </h1>
               <p className="mt-1.5 text-xs text-mute sm:text-sm">
-                {data.meta.weekday} · {data.meta.kind} · a fresh short text every run ·{' '}
+                {data.meta.weekday} ·{' '}
+                {raceText ? TEXT_CATEGORY_LABELS[raceText.category] : data.meta.kind} ·{' '}
+                {raceText ? 'the same text for everyone today' : 'a fresh short text every run'} ·{' '}
                 <span className="tabular text-dim">{data.meta.playersToday.toLocaleString('en-US')}</span> players today
               </p>
             </div>
@@ -202,6 +241,8 @@ export function DailyGauntlet({
                   onClick={() => {
                     setLang(l.id)
                     setText((current) => randomDailyText(l.id, current))
+                    setRaceText(null)
+                    if (isSupabaseConfigured()) setTextLoading(true)
                     setResult(null)
                     setReward(null)
                     setEchoOpen(false)
@@ -260,6 +301,11 @@ export function DailyGauntlet({
 
           {/* The text is the game */}
           <div className="relative mt-4 flex shrink-0 flex-col">
+            {raceText && (
+              <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-mute">
+                {raceText.title} · {TEXT_CATEGORY_LABELS[raceText.category]}
+              </p>
+            )}
             <div
               className={`flex h-[min(34vh,20rem)] min-h-[7rem] items-center transition-opacity duration-200 ease-out ${
                 result || outOfAttempts ? 'opacity-30' : ''
@@ -268,7 +314,7 @@ export function DailyGauntlet({
               <TypingText
                 chars={engine.chars}
                 typed={engine.typed}
-                dir={meta.dir}
+                dir={raceText?.dir ?? meta.dir}
                 started={engine.started}
                 scrollable
                 scrollClassName="max-h-full w-full pr-2"
@@ -286,7 +332,7 @@ export function DailyGauntlet({
             )}
           </div>
 
-          {!result && !outOfAttempts && (
+          {!result && !outOfAttempts && !textLoading && (
             <div className="mt-4 shrink-0">
               <Keyboard
                 next={engine.chars[engine.index]}
@@ -328,6 +374,11 @@ export function DailyGauntlet({
                   </button>
                 )}
               </div>
+            ) : textLoading ? (
+              <div className="flex flex-col gap-1">
+                <p className="text-base font-medium text-dim">Loading today&apos;s text…</p>
+                <p className="text-sm text-mute">One text, the same for everyone playing today.</p>
+              </div>
             ) : (
               <div className={`flex flex-col gap-1 transition-opacity duration-200 ease-out ${racing ? 'opacity-0' : ''}`}>
                 <p className="text-base font-medium text-dim">
@@ -340,6 +391,7 @@ export function DailyGauntlet({
                 </p>
               </div>
             )}
+            {result && raceText && <LearningCard text={raceText} />}
           </div>
 
           {/* Archive, out of the way during a race */}
@@ -352,7 +404,7 @@ export function DailyGauntlet({
                 onClick={() => router.push('/play/duel')}
                 className="flex items-center gap-2 whitespace-nowrap font-semibold text-fg transition-colors duration-150 ease-out hover:text-warm"
               >
-                <Swords className="h-4 w-4" /> Duel now · 60s ranked
+                <Swords className="h-4 w-4" /> Duel now · 60s
               </button>
               <button
                 onClick={() => router.push('/play/duel?opponent=bot')}
@@ -405,6 +457,58 @@ function Attempts({ used }: { used: number }) {
         <span key={i} className={`h-1.5 w-4 rounded-full ${i < used ? 'bg-warm' : 'bg-line'}`} />
       ))}
     </span>
+  )
+}
+
+function LearningCard({ text }: { text: RaceText }) {
+  return (
+    <details className="mt-6 rounded-xl border border-line bg-raise/30 px-5 py-4">
+      <summary className="flex cursor-pointer list-none items-start justify-between gap-4">
+        <span>
+          <span className="block text-[10px] font-bold uppercase tracking-[0.16em] text-warm">Learning card</span>
+          <span className="mt-1 block text-sm font-semibold">{text.title}</span>
+        </span>
+        <span className="shrink-0 text-right text-xs text-mute">
+          {TEXT_CATEGORY_LABELS[text.category]} · {text.difficulty}/5
+        </span>
+      </summary>
+      <div className="mt-4 space-y-4 border-t border-line pt-4 text-sm text-dim">
+        {text.summary && <p>{text.summary}</p>}
+        {text.takeaways.length > 0 && (
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-mute">Takeaways</p>
+            <ul className="mt-2 list-disc space-y-1 pl-5">
+              {text.takeaways.map((item, i) => (
+                <li key={`${item.text}-${i}`}>{item.text}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {text.glossary.length > 0 && (
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-mute">Glossary</p>
+            <dl className="mt-2 grid gap-2 sm:grid-cols-2">
+              {text.glossary.map((item, i) => (
+                <div key={`${item.term}-${i}`} className="rounded-lg border border-line bg-panel/60 px-3 py-2">
+                  <dt className="font-semibold text-fg">{item.term}</dt>
+                  <dd className="mt-0.5 text-xs text-mute">{item.definition}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        )}
+        {text.codeLang && (
+          <p className="text-xs text-mute">
+            {text.codeLang}
+            {text.codeNotes ? ` · ${text.codeNotes}` : ''}
+          </p>
+        )}
+        <p className="text-[11px] text-mute">
+          Source: {text.sourceName ?? 'Keystorm original'} · {text.license}
+          {text.author ? ` · ${text.author}` : ''}
+        </p>
+      </div>
+    </details>
   )
 }
 

@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { ArrowDown, ArrowRight, ArrowUp, Crown, ShieldCheck } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, Crown, ShieldCheck, Trophy } from 'lucide-react'
 
 import { AppFrame } from '@/components/AppFrame'
 import { useSession } from '@/lib/session'
@@ -86,6 +86,12 @@ export function Leaderboard({ data, initialScope = 'global', mode = '60s' }: Pro
             </div>
 
             <p className="mt-3 text-sm text-mute">{scope.blurb}</p>
+            <Link
+              href="/leaderboard/arena"
+              className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-warm transition-colors hover:text-fg"
+            >
+              <Trophy className="h-3.5 w-3.5" /> Arena RP ladder
+            </Link>
 
             {top.length === 3 && (
               <div className="mt-6 grid gap-3 sm:grid-cols-3">

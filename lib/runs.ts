@@ -4,7 +4,13 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client'
 import { isSupabaseConfigured } from '@/lib/supabase/config'
 import type { LastRun } from '@/lib/types'
 
-export async function submitRun(run: LastRun): Promise<{ saved: boolean; error?: string }> {
+export type SubmitRunResult = {
+  saved: boolean
+  exists?: boolean
+  error?: string
+}
+
+export async function submitRun(run: LastRun): Promise<SubmitRunResult> {
   if (!isSupabaseConfigured() || !run.runId) return { saved: false }
 
   const supabase = getSupabaseBrowserClient()
@@ -25,9 +31,10 @@ export async function submitRun(run: LastRun): Promise<{ saved: boolean; error?:
     p_seconds: Math.max(1, Math.round(stats.seconds)),
     p_outcome: run.outcome ?? null,
     p_opponent: run.opponent?.handle ?? null,
-    p_rated: run.mode === 'duel' && Boolean(run.outcome) && !run.opponent?.isBot,
+    p_rated: Boolean(run.opponent?.rated),
   })
 
   if (error) return { saved: false, error: error.message }
-  return { saved: Boolean((data as { saved?: boolean } | null)?.saved) }
+  const payload = (data ?? {}) as { saved?: boolean; exists?: boolean }
+  return { saved: Boolean(payload.saved), exists: Boolean(payload.exists) }
 }

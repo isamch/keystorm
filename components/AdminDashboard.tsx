@@ -65,10 +65,10 @@ import {
   clearSettingsDraft,
   loadAdminLog,
   loadRooms,
-  loadSettings,
   loadSettingsDraft,
   logAdminChange,
   finishRoom,
+  saveServerGameSettings,
   saveSettingsDraft,
   useGameSettings,
 } from '@/lib/game'
@@ -136,9 +136,14 @@ export function AdminDashboard() {
 
   useEffect(() => {
     const stored = loadSettingsDraft()
-    setFormState(stored ?? loadSettings())
-    setDraft(Boolean(stored))
-  }, [])
+    if (stored) {
+      setFormState(stored)
+      setDraft(true)
+      return
+    }
+    setFormState(settings)
+    setDraft(false)
+  }, [settings])
 
   useEffect(() => {
     let active = true
@@ -150,7 +155,7 @@ export function AdminDashboard() {
           sparksPerRace: rewards.sparks,
           dailyDiamonds: rewards.dailyDiamonds,
         }))
-        update({ sparksPerRace: rewards.sparks, dailyDiamonds: rewards.dailyDiamonds })
+        update({ sparksPerRace: rewards.sparks, dailyDiamonds: rewards.dailyDiamonds }, false)
       })
       .catch(() => {})
     return () => {
@@ -182,13 +187,21 @@ export function AdminDashboard() {
       return
     }
     const before = settings
-    update(form)
+    update(form, false)
     clearSettingsDraft()
     setDraft(false)
     setLogs(logAdminChange(before, form))
     setError(null)
 
+    const settingsSync = await saveServerGameSettings(form)
     const sync = await saveRunRewards(form.sparksPerRace, form.dailyDiamonds)
+
+    if (!settingsSync.ok) {
+      setError(`Saved locally, but the server rejected the settings: ${settingsSync.error}`)
+      setNotice(null)
+      return
+    }
+
     if (sync.error) {
       setError(`Saved locally, but reward sync failed: ${sync.error}`)
       setNotice(null)
@@ -198,14 +211,22 @@ export function AdminDashboard() {
   }
 
   const resetAll = async () => {
-    reset()
+    reset(false)
     clearSettingsDraft()
     setDraft(false)
     setFormState(DEFAULT_SETTINGS)
     setLogs(logAdminChange(settings, DEFAULT_SETTINGS))
     setError(null)
 
+    const settingsSync = await saveServerGameSettings(DEFAULT_SETTINGS)
     const sync = await saveRunRewards(DEFAULT_SETTINGS.sparksPerRace, DEFAULT_SETTINGS.dailyDiamonds)
+
+    if (!settingsSync.ok) {
+      setError(`Defaults restored locally, but the server rejected them: ${settingsSync.error}`)
+      setNotice(null)
+      return
+    }
+
     if (sync.error) {
       setError(`Defaults restored locally, but reward sync failed: ${sync.error}`)
       setNotice(null)

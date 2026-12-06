@@ -9,27 +9,37 @@ export const metadata: Metadata = {
 }
 
 type Props = {
-  searchParams: Promise<{ opponent?: string; duration?: string }>
+  searchParams: Promise<{ opponent?: string; duration?: string; match?: string }>
 }
 
 export default async function DuelPage({ searchParams }: Props) {
-  const { opponent, duration } = await searchParams
+  const { opponent, duration, match } = await searchParams
   const parsed = Number(duration)
   const timeLimit = [30, 60, 120].includes(parsed) ? parsed : 60
   const requested = opponent?.trim()
   const normalized = requested?.toLowerCase()
   const isBot = normalized === 'bot'
   const isHumanMode = normalized === 'human' || normalized === 'random'
-  const handle = requested && !isBot && !isHumanMode ? decodeURIComponent(requested) : null
+  const rawHandle = requested && !isBot && !isHumanMode ? requested : null
+  let handle: string | null = null
+  if (rawHandle) {
+    try {
+      handle = decodeURIComponent(rawHandle)
+    } catch {
+      handle = rawHandle
+    }
+  }
   const setup = await getDuelSetup(handle ?? undefined)
+  const matchCode = match?.trim() || undefined
 
   return (
     <RankedDuel
       setup={setup}
       duration={timeLimit}
-      initialMode={isBot ? 'bot' : 'human'}
-      humanIntent={isHumanMode || Boolean(handle)}
+      initialMode={isBot && !matchCode ? 'bot' : 'human'}
+      humanIntent={isHumanMode || Boolean(handle) || Boolean(matchCode)}
       challenging={handle ?? undefined}
+      matchCode={matchCode}
     />
   )
 }

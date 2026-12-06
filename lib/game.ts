@@ -1,6 +1,9 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+
+import { getSupabaseBrowserClient } from '@/lib/supabase/client'
+import { isSupabaseConfigured } from '@/lib/supabase/config'
 
 import { ME } from './mock-data'
 
@@ -207,29 +210,107 @@ export function resetStoredSettings() {
   writeJson(SETTINGS_KEY, DEFAULT_SETTINGS)
 }
 
+export async function fetchServerGameSettings(): Promise<{
+  settings: Partial<GameSettings> | null
+  error: string | null
+}> {
+  if (!isSupabaseConfigured()) return { settings: null, error: null }
+
+  try {
+    const supabase = getSupabaseBrowserClient()
+    const { data, error } = await supabase.rpc('get_game_settings')
+    if (error) return { settings: null, error: error.message }
+
+    const value = data as unknown
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return { settings: null, error: 'Settings response was empty' }
+    }
+    return { settings: value as Partial<GameSettings>, error: null }
+  } catch (err) {
+    return {
+      settings: null,
+      error: err instanceof Error ? err.message : 'Could not load settings',
+    }
+  }
+}
+
+export async function saveServerGameSettings(settings: GameSettings): Promise<{
+  ok: boolean
+  error: string | null
+}> {
+  if (!isSupabaseConfigured()) return { ok: true, error: null }
+
+  try {
+    const supabase = getSupabaseBrowserClient()
+    const { error } = await supabase.rpc('update_game_settings', { p_data: settings })
+    if (error) return { ok: false, error: error.message }
+    return { ok: true, error: null }
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Could not save settings',
+    }
+  }
+}
+
 export function useGameSettings() {
   const [settings, setSettings] = useState<GameSettings>(() => cloneSettings(DEFAULT_SETTINGS))
+  const settingsRef = useRef<GameSettings>(settings)
+
+  const apply = useCallback((next: GameSettings) => {
+    settingsRef.current = next
+    setSettings(next)
+  }, [])
 
   useEffect(() => {
-    setSettings(loadSettings())
-  }, [])
+    apply(loadSettings())
+    if (!isSupabaseConfigured()) return
 
-  const update = useCallback((patch: Partial<GameSettings>) => {
-    setSettings((prev) => {
+    let active = true
+    void fetchServerGameSettings().then((result) => {
+      if (!active || !result.settings) return
+      const merged = cloneSettings({
+        ...DEFAULT_SETTINGS,
+        ...result.settings,
+        flags: { ...DEFAULT_SETTINGS.flags, ...(result.settings.flags ?? {}) },
+      })
+      saveSettings(merged)
+      apply(merged)
+    })
+
+    return () => {
+      active = false
+    }
+  }, [apply])
+
+  const update = useCallback(
+    (patch: Partial<GameSettings>, persist = true) => {
       const next = cloneSettings({
-        ...prev,
+        ...settingsRef.current,
         ...patch,
-        flags: { ...prev.flags, ...(patch.flags ?? {}) },
+        flags: { ...settingsRef.current.flags, ...(patch.flags ?? {}) },
       })
       saveSettings(next)
-      return next
-    })
-  }, [])
+      apply(next)
+      if (persist && isSupabaseConfigured()) {
+        void saveServerGameSettings(next)
+      }
+    },
+    [apply],
+  )
 
-  const reset = useCallback(() => {
-    resetStoredSettings()
-    setSettings(cloneSettings(DEFAULT_SETTINGS))
-  }, [])
+  const reset = useCallback(
+    (persist = true) => {
+      resetStoredSettings()
+      const next = cloneSettings(DEFAULT_SETTINGS)
+      saveSettings(next)
+      apply(next)
+      if (persist && isSupabaseConfigured()) {
+        void saveServerGameSettings(next)
+      }
+    },
+    [apply],
+  )
 
   return { settings, update, reset }
 }
@@ -514,7 +595,7 @@ export function buildArenaPlayers(settings: GameSettings): ArenaPlayer[] {
     ...Array.from({ length: count - 1 }, (_, i) => ({
       handle: names[i % names.length] + (i >= names.length ? `.${i}` : ''),
       flag: ['MA', 'EG', 'JO', 'FR', 'MA'][i % 5],
-      wpm: 58 + ((i * 7) % 28),
+      wpm: 20 + (i % 2) * 5,
     })),
   ]
 }

@@ -1,7 +1,16 @@
 import { ME } from '@/lib/mock-data'
 import { isSupabaseConfigured } from '@/lib/supabase/config'
 import { getSupabaseServerClient } from '@/lib/supabase/server'
-import type { LeaderRow, LeaderboardData, Me, ProfileData, RecentRun, RivalRow } from '@/lib/types'
+import type {
+  ArenaLeaderboardData,
+  ArenaLeaderRow,
+  LeaderRow,
+  LeaderboardData,
+  Me,
+  ProfileData,
+  RecentRun,
+  RivalRow,
+} from '@/lib/types'
 
 type PlayerRow = {
   id: string
@@ -28,6 +37,17 @@ type RunRow = {
   outcome: 'win' | 'loss' | null
   opponent: string | null
   created_at: string
+}
+
+type ArenaHistoryRow = {
+  matchId: string
+  finishedAt: string
+  rounds: number
+  placement: number
+  totalPlayers: number
+  totalScore: number
+  won: boolean
+  accuracy: number
 }
 
 export async function getLeaderboardData(): Promise<LeaderboardData | null> {
@@ -94,6 +114,64 @@ export async function getLeaderboardData(): Promise<LeaderboardData | null> {
   }
 }
 
+export async function getArenaLeaderboardData(): Promise<ArenaLeaderboardData | null> {
+  if (!isSupabaseConfigured()) return null
+
+  try {
+    const supabase = await getSupabaseServerClient()
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('id, handle, country, rp')
+      .gt('rp', 0)
+      .order('rp', { ascending: false })
+      .limit(100)
+
+    if (error || !data?.length) return null
+
+    const players = data as { id: string; handle: string; country: string; rp: number }[]
+    const rows: ArenaLeaderRow[] = players.map((player, index) => ({
+      rank: index + 1,
+      handle: player.handle,
+      flag: player.country,
+      rp: Number(player.rp),
+    }))
+
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+
+    let me: ArenaLeaderboardData['me'] = null
+    if (user) {
+      const mine = players.find((player) => player.id === user.id)
+      if (mine) {
+        me = {
+          handle: mine.handle,
+          rp: Number(mine.rp),
+          rank: rows.find((row) => row.handle === mine.handle)?.rank ?? 0,
+        }
+      } else {
+        const { data: own } = await supabase
+          .from('profiles')
+          .select('handle, rp')
+          .eq('id', user.id)
+          .maybeSingle()
+        if (own) {
+          const ownRow = own as { handle: string; rp: number }
+          const { count } = await supabase
+            .from('profiles')
+            .select('*', { count: 'exact', head: true })
+            .gt('rp', Number(ownRow.rp))
+          me = { handle: ownRow.handle, rp: Number(ownRow.rp), rank: (count ?? 0) + 1 }
+        }
+      }
+    }
+
+    return { rows, me }
+  } catch {
+    return null
+  }
+}
+
 export async function getProfileData(handle: string): Promise<ProfileData | null> {
   if (!isSupabaseConfigured()) return null
 
@@ -104,6 +182,13 @@ export async function getProfileData(handle: string): Promise<ProfileData | null
     if (error || !data) return null
 
     const player = data as PlayerRow
+    const { data: rankData } = await supabase
+      .from('profiles')
+      .select('rp')
+      .eq('id', player.id)
+      .maybeSingle()
+    const rp = Number((rankData as { rp?: number } | null)?.rp ?? 0)
+
     const { data: runData } = await supabase
       .from('runs')
       .select('*')
@@ -111,6 +196,12 @@ export async function getProfileData(handle: string): Promise<ProfileData | null
       .order('created_at', { ascending: false })
       .limit(20)
     const runs = (runData as RunRow[] | null) ?? []
+
+    const { data: arenaData } = await supabase.rpc('get_arena_history', {
+      p_handle: player.handle,
+      p_limit: 8,
+    })
+    const arenaHistory = (arenaData as ArenaHistoryRow[] | null) ?? []
 
     const {
       data: { user },
@@ -145,17 +236,42 @@ export async function getProfileData(handle: string): Promise<ProfileData | null
     const weeklyWpm = padSeries(recent.map((run) => Number(run.wpm)), Number(player.median_wpm))
     const weeklyAcc = padSeries(recent.map((run) => Number(run.accuracy)), Number(player.accuracy))
 
-    const me = buildMe(player, (globalAbove ?? 0) + 1, (countryAbove ?? 0) + 1, currentStreak(runs))
-    const recentRuns: RecentRun[] = runs.slice(0, 8).map((run) => ({
-      id: run.id,
-      mode: run.mode === 'daily' ? 'Daily Gauntlet' : 'Ranked duel',
-      vs: run.opponent,
-      result: run.outcome === 'win' ? 'W' : run.outcome === 'loss' ? 'L' : '—',
-      wpm: Number(run.wpm),
-      acc: Number(run.accuracy),
-      delta: Number(run.rating_delta) || null,
-      when: timeAgo(run.created_at),
+    const me = {
+      ...buildMe(player, (globalAbove ?? 0) + 1, (countryAbove ?? 0) + 1, currentStreak(runs)),
+      rp,
+    }
+
+    type DatedRun = { at: string; row: RecentRun }
+    const runRows: DatedRun[] = runs.slice(0, 12).map((run) => ({
+      at: run.created_at,
+      row: {
+        id: run.id,
+        mode: run.mode === 'daily' ? 'Daily Gauntlet' : 'Ranked duel',
+        vs: run.opponent,
+        result: run.outcome === 'win' ? 'W' : run.outcome === 'loss' ? 'L' : '—',
+        wpm: Number(run.wpm),
+        acc: Number(run.accuracy),
+        delta: Number(run.rating_delta) || null,
+        when: timeAgo(run.created_at),
+      },
     }))
+    const arenaRows: DatedRun[] = arenaHistory.map((match) => ({
+      at: match.finishedAt,
+      row: {
+        id: match.matchId,
+        mode: 'Battle Royale',
+        vs: null,
+        result: match.won ? 'W' : '—',
+        wpm: Math.round(Number(match.totalScore) / Math.max(1, Number(match.rounds))),
+        acc: Number(match.accuracy),
+        delta: null,
+        when: timeAgo(match.finishedAt),
+      },
+    }))
+    const recentRuns: RecentRun[] = [...runRows, ...arenaRows]
+      .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+      .slice(0, 8)
+      .map((entry) => entry.row)
 
     return {
       me,
