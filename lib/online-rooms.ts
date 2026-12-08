@@ -388,7 +388,7 @@ export type SubmitRoomResultInput = {
 
 export async function submitOnlineResult(
   input: SubmitRoomResultInput,
-): Promise<{ ok: true; inserted: boolean; score: number } | OnlineFailure> {
+): Promise<{ ok: true; inserted: boolean; score: number; sparks: number } | OnlineFailure> {
   if (!isSupabaseConfigured()) return unavailable()
 
   const supabase = getSupabaseBrowserClient()
@@ -403,8 +403,13 @@ export async function submitOnlineResult(
 
   if (error) return { ok: false, error: error.message }
 
-  const payload = (data ?? {}) as { inserted?: boolean; score?: number }
-  return { ok: true, inserted: Boolean(payload.inserted), score: Number(payload.score ?? 0) }
+  const payload = (data ?? {}) as { inserted?: boolean; score?: number; sparks?: number }
+  return {
+    ok: true,
+    inserted: Boolean(payload.inserted),
+    score: Number(payload.score ?? 0),
+    sparks: Math.max(0, Number(payload.sparks ?? 0)),
+  }
 }
 
 export async function advanceOnlineRoom(

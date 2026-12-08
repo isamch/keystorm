@@ -1,12 +1,15 @@
 'use client'
 
 import Link from 'next/link'
-import { ArrowLeft, Trophy } from 'lucide-react'
+import { ArrowLeft, Medal, Trophy } from 'lucide-react'
 
 import { AppFrame } from '@/components/AppFrame'
+import { useArenaSeason } from '@/lib/arena'
 import type { ArenaLeaderboardData } from '@/lib/types'
 
 export function ArenaLeaderboard({ data }: { data: ArenaLeaderboardData | null }) {
+  const season = useArenaSeason()
+
   return (
     <AppFrame active="leaderboard">
       <main className="min-h-0 flex-1 overflow-y-auto">
@@ -22,8 +25,42 @@ export function ArenaLeaderboard({ data }: { data: ArenaLeaderboardData | null }
             <Trophy className="h-7 w-7 text-warm" /> Arena RP
           </h1>
           <p className="mt-2 text-sm text-mute">
-            Battle Royale placements. Winner +30, top half +10, bottom half −10.
+            Season {String(season.number).padStart(2, '0')} · Battle Royale placements. Winner +30, top
+            half +10, bottom half −10.
           </p>
+
+          {data?.payouts && (
+            <section className="mt-8 rounded-2xl border border-line bg-panel/60 p-5">
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <h2 className="flex items-center gap-2 text-lg font-bold">
+                    <Medal className="h-5 w-5 text-warm" /> Season{' '}
+                    {String(data.payouts.season).padStart(2, '0')} payouts
+                  </h2>
+                  <p className="mt-1 text-sm text-mute">Top arena players were paid when the season reset.</p>
+                </div>
+                <span className="text-xs font-semibold uppercase tracking-wider text-mute">Final standings</span>
+              </div>
+              <ol className="mt-4 divide-y divide-line/60">
+                {data.payouts.rows.slice(0, 10).map((row) => (
+                  <li key={row.handle} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+                    <span className="w-8 font-mono text-xs text-mute">#{row.placement}</span>
+                    <Link
+                      href={`/profile/${encodeURIComponent(row.handle)}`}
+                      className="min-w-0 flex-1 truncate font-semibold hover:underline"
+                    >
+                      {row.handle}
+                    </Link>
+                    <span className="tabular font-mono text-xs text-dim">{row.rp.toLocaleString('en-US')} RP</span>
+                    <span className="tabular text-xs font-semibold text-warm">+{row.sparks} sparks</span>
+                    {row.diamonds > 0 && (
+                      <span className="tabular text-xs font-semibold text-cold">+{row.diamonds} diamonds</span>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
 
           {!data || data.rows.length === 0 ? (
             <div className="mt-8 rounded-2xl border border-line bg-panel/60 p-8 text-center text-sm text-mute">

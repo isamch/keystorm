@@ -42,7 +42,7 @@ import {
   type OnlineRoomState,
   type OnlineRound,
 } from '@/lib/online-rooms'
-import { useSession, type SessionUser } from '@/lib/session'
+import { refreshSession, useSession, type SessionUser } from '@/lib/session'
 import { playFinishSound, playLoseSound } from '@/lib/sound'
 
 type LoadState = OnlineRoomState | null | undefined
@@ -527,6 +527,7 @@ function OnlineRoomRace({
   const [done, setDone] = useState(false)
   const [saving, setSaving] = useState(false)
   const [myStats, setMyStats] = useState<RoundStats | null>(null)
+  const [earnedSparks, setEarnedSparks] = useState(0)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [rivalProgress, setRivalProgress] = useState<Record<string, { progress: number; wpm: number }>>({})
   const doneRef = useRef(false)
@@ -603,7 +604,12 @@ function OnlineRoomRace({
         seconds: stats.seconds,
       })
       setSaving(false)
-      if (!result.ok) setSubmitError(result.error)
+      if (!result.ok) {
+        setSubmitError(result.error)
+      } else {
+        setEarnedSparks(result.sparks)
+        if (result.sparks > 0) refreshSession()
+      }
       await onRefresh()
     },
     [room.id, round.roundNo, onRefresh],
@@ -778,6 +784,11 @@ function OnlineRoomRace({
                 <span className="font-semibold text-err">Result not saved.</span>
               ) : (
                 <span className="font-semibold text-ok">Result saved.</span>
+              )}
+              {!saving && !submitError && earnedSparks > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-warm/40 bg-warm/10 px-2 py-0.5 text-xs font-semibold text-warm">
+                  +{earnedSparks} sparks
+                </span>
               )}
               {pendingRivals.length > 0 ? (
                 <span className="text-mute">

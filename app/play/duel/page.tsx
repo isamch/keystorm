@@ -9,13 +9,14 @@ export const metadata: Metadata = {
 }
 
 type Props = {
-  searchParams: Promise<{ opponent?: string; duration?: string; match?: string }>
+  searchParams: Promise<{ opponent?: string; duration?: string; match?: string; ranked?: string }>
 }
 
 export default async function DuelPage({ searchParams }: Props) {
-  const { opponent, duration, match } = await searchParams
+  const { opponent, duration, match, ranked } = await searchParams
   const parsed = Number(duration)
   const timeLimit = [30, 60, 120].includes(parsed) ? parsed : 60
+  const initialRanked = ranked !== '0'
   const requested = opponent?.trim()
   const normalized = requested?.toLowerCase()
   const isBot = normalized === 'bot'
@@ -40,6 +41,7 @@ export default async function DuelPage({ searchParams }: Props) {
       humanIntent={isHumanMode || Boolean(handle) || Boolean(matchCode)}
       challenging={handle ?? undefined}
       matchCode={matchCode}
+      initialRanked={initialRanked}
     />
   )
 }

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { animate, AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { CalendarDays, Check, ChevronDown, Copy, RotateCcw, Swords, Target } from 'lucide-react'
@@ -11,7 +12,8 @@ import { CoachPanel } from '@/components/CoachPanel'
 import { DrillModal } from '@/components/DrillModal'
 import { ShareCard } from '@/components/ShareCard'
 import { useLastRun } from '@/app/providers'
-import { GAUNTLET, ME, OPPONENTS, SAMPLE_DAILY_RUN } from '@/lib/mock-data'
+import { dailyNumber } from '@/lib/daily-number'
+import { OPPONENTS } from '@/lib/mock-data'
 import type { Opponent, RunStats } from '@/lib/types'
 
 type Props = {
@@ -37,14 +39,51 @@ export function ResultCoach({ guest = false, modeOverride }: Props) {
   }
 
   const mode = modeOverride ?? last?.mode ?? 'daily'
-  const outcome = last?.outcome ?? 'win'
-  const stats: RunStats = last?.stats ?? SAMPLE_DAILY_RUN
+
+  if (!last) {
+    const playHref =
+      mode === 'duel'
+        ? '/play/duel'
+        : mode === 'battle-royale'
+          ? '/play/battle-royale/lobby'
+          : mode === 'freeplay'
+            ? '/play/free-play'
+            : '/play/daily'
+    return (
+      <AppFrame active={mode === 'duel' ? 'duel' : 'daily'} guest={guest}>
+        <main className="grid flex-1 place-items-center px-5 py-16">
+          <div className="max-w-md text-center">
+            <h1 className="text-3xl font-black tracking-tight">No run found</h1>
+            <p className="mt-3 text-sm leading-relaxed text-mute">
+              Finish a run and its result and coach will appear here.
+            </p>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <Link
+                href={playHref}
+                className="rounded-lg bg-warm px-4 py-2.5 text-sm font-bold text-warm-ink"
+              >
+                Play now
+              </Link>
+              <Link
+                href="/play"
+                className="rounded-lg border border-line px-4 py-2.5 text-sm font-semibold text-fg transition-colors hover:bg-raise"
+              >
+                All modes
+              </Link>
+            </div>
+          </div>
+        </main>
+      </AppFrame>
+    )
+  }
+
+  const outcome = last.outcome ?? 'win'
+  const stats: RunStats = last.stats
   const isDuel = mode === 'duel'
   const isArena = mode === 'battle-royale'
   const isFreeplay = mode === 'freeplay'
   const won = outcome === 'win'
   const grid = stats.grid
-  const percentile = Math.max(1, Math.min(99, Math.round(100 - stats.wpm * 0.85)))
   const opponent: Opponent = last?.opponent ?? OPPONENTS.human
   const rated = Boolean(opponent.rated)
   const duration = last?.duration ?? 60
@@ -83,7 +122,7 @@ export function ResultCoach({ guest = false, modeOverride }: Props) {
                 <>Free play · unranked</>
               ) : (
                 <>
-                  Daily Gauntlet #{GAUNTLET.number} · {GAUNTLET.kind}
+                  Daily Gauntlet #{dailyNumber()}
                 </>
               )}
             </p>
@@ -127,10 +166,12 @@ export function ResultCoach({ guest = false, modeOverride }: Props) {
                   <>
                     vs <span className="font-bold text-fg">@{opponent.handle}</span>
                   </>
+                ) : isFreeplay ? (
+                  <>Free play · unranked</>
+                ) : isArena ? (
+                  <>Battle Royale</>
                 ) : (
-                  <>
-                    <span className="font-bold text-fg">Top {percentile}%</span> of players today
-                  </>
+                  <>Saved to today&apos;s Gauntlet</>
                 )}
               </p>
             </div>
@@ -243,12 +284,10 @@ export function ResultCoach({ guest = false, modeOverride }: Props) {
               <>
                 <h2 className="mb-4 text-sm font-semibold text-dim">Your card — send it to someone</h2>
                 <ShareCard
-                  number={GAUNTLET.number}
-                  country={ME.country}
+                  number={dailyNumber()}
                   wpm={stats.wpm}
                   accuracy={stats.accuracy}
-                  percentile={percentile}
-                  streak={ME.streak}
+                  consistency={stats.consistency}
                   grid={grid}
                 />
                 <p className="mt-4 text-xs leading-relaxed text-mute">

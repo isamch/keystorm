@@ -7,11 +7,16 @@ import {
   ArrowUpRight,
   Award,
   BarChart3,
+  CalendarDays,
   Check,
   Copy,
+  Crown,
   Flame,
   Gamepad2,
+  Gauge,
   Keyboard as KeyboardIcon,
+  Layers,
+  Medal,
   RotateCcw,
   Settings2,
   Share2,
@@ -20,14 +25,16 @@ import {
   Target,
   Trophy,
   Volume2,
+  Zap,
 } from 'lucide-react'
 
 import { AppFrame } from '@/components/AppFrame'
 import { CurrencyBadge } from '@/components/economy/currency'
+import { frameRingClass } from '@/lib/cosmetics'
 import { playFinishSound, playKeySound, playRewardSound } from '@/lib/sound'
 import { useSession } from '@/lib/session'
 import { useUserSettings } from '@/lib/user-settings'
-import type { ProfileData } from '@/lib/types'
+import type { Achievement, AchievementTier, ProfileData } from '@/lib/types'
 
 type Props = {
   data: ProfileData
@@ -35,8 +42,9 @@ type Props = {
 
 export function Profile({ data }: Props) {
   const router = useRouter()
-  const { me, isMe, weeklyWpm, weeklyAcc, recentRuns, rivals, joined } = data
+  const { me, isMe, weeklyWpm, weeklyAcc, recentRuns, rivals, joined, cosmetics, achievements } = data
   const handle = me.handle
+  const unlockedAchievements = (achievements ?? []).filter((item) => item.unlocked).length
   const countryName = me.country === 'MA' ? 'Morocco' : me.country
   const rivalList = isMe ? rivals : rivals.filter((r) => r.handle !== handle)
   const topRival = rivalList[0]
@@ -89,11 +97,23 @@ export function Profile({ data }: Props) {
           <header className="border-b border-line pb-8">
             <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
               <div className="flex items-center gap-5">
-                <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-warm text-xl font-black text-warm-ink sm:h-20 sm:w-20 sm:text-2xl">
+                <span
+                  className={`grid h-16 w-16 shrink-0 place-items-center rounded-full bg-warm text-xl font-black text-warm-ink sm:h-20 sm:w-20 sm:text-2xl ${frameRingClass(cosmetics?.frame)}`}
+                >
                   {handle.slice(0, 2).toUpperCase()}
                 </span>
                 <div className="min-w-0">
-                  <h1 className="truncate text-3xl font-black tracking-tight sm:text-4xl">@{handle}</h1>
+                  <h1
+                    className="truncate text-3xl font-black tracking-tight sm:text-4xl"
+                    style={cosmetics?.color ? { color: cosmetics.color } : undefined}
+                  >
+                    @{handle}
+                  </h1>
+                  {cosmetics?.title && (
+                    <span className="mt-1.5 inline-flex rounded-full border border-warm/30 bg-warm/[0.08] px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-warm">
+                      {cosmetics.title}
+                    </span>
+                  )}
                   <p className="mt-1 text-sm text-mute">
                     <span className="font-mono">{me.country}</span> · {me.name} · joined {joined}
                   </p>
@@ -158,10 +178,13 @@ export function Profile({ data }: Props) {
 
             <div className="mt-6 flex flex-wrap gap-2">
               <Badge icon={<Flame className="h-3.5 w-3.5 text-warm" />}>{me.streak}-day streak</Badge>
-              <Badge icon={<Trophy className="h-3.5 w-3.5 text-warm" />}>Top 6% · Daily #141</Badge>
               <Badge icon={<Target className="h-3.5 w-3.5 text-cold" />}>CPM · {me.bestWpm * 5}</Badge>
               <Badge icon={<Swords className="h-3.5 w-3.5 text-cold" />}>{me.season.wins} wins this season</Badge>
-              <Badge icon={<Award className="h-3.5 w-3.5 text-ok" />}>Replay verified</Badge>
+              {achievements && achievements.length > 0 && (
+                <Badge icon={<Award className="h-3.5 w-3.5 text-ok" />}>
+                  {unlockedAchievements}/{achievements.length} achievements
+                </Badge>
+              )}
               {isMe && session && (
                 <>
                   <CurrencyBadge kind="diamonds" value={session.wallet.diamonds} />
@@ -170,6 +193,8 @@ export function Profile({ data }: Props) {
               )}
             </div>
           </header>
+
+          {achievements && achievements.length > 0 && <Achievements items={achievements} />}
 
           {isMe && (
             <div className="mt-6 flex gap-1 border-b border-line" role="tablist" aria-label="Profile sections">
@@ -318,26 +343,35 @@ export function Profile({ data }: Props) {
                   )
                 })}
               </ul>
-              <p className="mt-5 text-sm text-dim">
-                {isMe ? (
-                  <>
-                    You and <span className="text-cold">{topRival?.handle}</span> are{' '}
-                    {Math.abs(topRival?.gap ?? 0)} rating apart.
-                  </>
-                ) : topRival ? (
-                  <>
-                    <span className="text-cold">@{handle}</span> is{' '}
-                    {Math.abs(topRival.rating - me.rating)} rating from{' '}
-                    <span className="text-cold">{topRival.handle}</span>.
-                  </>
-                ) : null}
-              </p>
-              <button
-                onClick={() => router.push(challenge)}
-                className="mt-4 flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-warm px-4 py-2.5 text-sm font-bold text-warm-ink transition-transform duration-100 ease-out active:scale-[0.98]"
-              >
-                <Swords className="h-4 w-4" /> Challenge {isMe ? topRival?.handle : `@${handle}`}
-              </button>
+              {rivalList.length === 0 && (
+                <p className="mt-5 rounded-xl border border-line bg-panel/50 px-3 py-6 text-center text-sm text-mute">
+                  No close rivals yet. Play a few ranked duels to find yours.
+                </p>
+              )}
+              {topRival && (
+                <p className="mt-5 text-sm text-dim">
+                  {isMe ? (
+                    <>
+                      You and <span className="text-cold">{topRival.handle}</span> are{' '}
+                      {Math.abs(topRival.gap)} rating apart.
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-cold">@{handle}</span> is{' '}
+                      {Math.abs(topRival.rating - me.rating)} rating from{' '}
+                      <span className="text-cold">{topRival.handle}</span>.
+                    </>
+                  )}
+                </p>
+              )}
+              {(!isMe || topRival) && (
+                <button
+                  onClick={() => router.push(challenge)}
+                  className="mt-4 flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-warm px-4 py-2.5 text-sm font-bold text-warm-ink transition-transform duration-100 ease-out active:scale-[0.98]"
+                >
+                  <Swords className="h-4 w-4" /> Challenge {isMe ? topRival?.handle : `@${handle}`}
+                </button>
+              )}
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <Link
                   href="/play/duel?opponent=bot"
@@ -354,7 +388,7 @@ export function Profile({ data }: Props) {
               </div>
               <p className="mt-4 flex items-start gap-2 border-t border-line pt-4 text-xs leading-relaxed text-mute">
                 <Copy className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                Challenge links open a 60-second duel. Your rival sees the invite, not your card.
+                Challenge links open a 60-second practice duel against a ghost of their pace.
               </p>
             </aside>
           </div>
@@ -624,5 +658,106 @@ function LineChart({
         {format(values[values.length - 1])}
       </text>
     </svg>
+  )
+}
+
+const ACHIEVEMENT_ICONS: Record<string, typeof Award> = {
+  award: Award,
+  zap: Zap,
+  layers: Layers,
+  swords: Swords,
+  medal: Medal,
+  trophy: Trophy,
+  gauge: Gauge,
+  target: Target,
+  calendar: CalendarDays,
+  crown: Crown,
+  flame: Flame,
+}
+
+const TIER_STYLES: Record<AchievementTier, string> = {
+  common: 'border-line text-dim',
+  rare: 'border-cold/40 text-cold',
+  epic: 'border-warm/50 text-warm',
+  legendary: 'border-ok/50 text-ok',
+}
+
+function achievementProgress(item: Achievement): number {
+  if (item.target <= 0) return 0
+  return Math.max(0, Math.min(100, Math.round((item.current / item.target) * 100)))
+}
+
+function formatAmount(value: number): string {
+  return Number.isInteger(value) ? value.toLocaleString('en-US') : value.toFixed(1)
+}
+
+function Achievements({ items }: { items: Achievement[] }) {
+  const unlocked = items.filter((item) => item.unlocked).length
+  return (
+    <section className="mt-8 border-b border-line pb-8">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="flex items-center gap-2 text-lg font-bold">
+            <Award className="h-5 w-5 text-warm" /> Achievements
+          </h2>
+          <p className="mt-1 text-sm text-mute">
+            {unlocked} of {items.length} unlocked · earned across every mode.
+          </p>
+        </div>
+      </div>
+      <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {items.map((item) => (
+          <AchievementCard key={item.id} item={item} />
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function AchievementCard({ item }: { item: Achievement }) {
+  const Icon = ACHIEVEMENT_ICONS[item.icon] ?? Award
+  const progress = achievementProgress(item)
+  return (
+    <article
+      className={`flex h-full flex-col rounded-xl border p-4 transition-colors duration-150 ${
+        item.unlocked ? 'border-warm/30 bg-warm/[0.04]' : 'border-line bg-panel/50'
+      }`}
+    >
+      <div className="flex items-start gap-3">
+        <span
+          className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg border ${
+            item.unlocked ? 'border-warm/40 bg-warm/10 text-warm' : 'border-line bg-panel text-faint'
+          }`}
+          aria-hidden
+        >
+          <Icon className="h-5 w-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-2">
+            <p className={`truncate text-sm font-semibold ${item.unlocked ? 'text-fg' : 'text-dim'}`}>{item.name}</p>
+            {item.unlocked ? (
+              <span className="flex shrink-0 items-center gap-1 text-[11px] font-semibold text-ok">
+                <Check className="h-3.5 w-3.5" /> Unlocked
+              </span>
+            ) : (
+              <span className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${TIER_STYLES[item.tier]}`}>
+                {item.tier}
+              </span>
+            )}
+          </div>
+          <p className="mt-0.5 text-xs text-mute">{item.description}</p>
+        </div>
+      </div>
+      {!item.unlocked && (
+        <div className="mt-auto pt-3">
+          <div className="h-1.5 overflow-hidden rounded-full bg-line" role="presentation">
+            <span className="block h-full rounded-full bg-warm/70" style={{ width: `${progress}%` }} />
+          </div>
+          <p className="tabular mt-1.5 font-mono text-[11px] text-mute">
+            {formatAmount(item.current)} / {formatAmount(item.target)} {item.unit}
+          </p>
+        </div>
+      )}
+    </article>
   )
 }

@@ -1,5 +1,7 @@
 'use client'
 
+import { useEffect, useState } from 'react'
+
 import { SESSION_EVENT } from '@/lib/session'
 import { getSupabaseBrowserClient } from '@/lib/supabase/client'
 import { isSupabaseConfigured } from '@/lib/supabase/config'
@@ -379,6 +381,45 @@ export async function getMyRank(): Promise<{ rp: number }> {
   } catch {
     return { rp: 0 }
   }
+}
+
+export type ArenaSeason = { number: number; startedAt: string | null; endedAt: string | null }
+
+export async function getArenaSeason(): Promise<ArenaSeason> {
+  if (!isSupabaseConfigured()) return { number: 1, startedAt: null, endedAt: null }
+
+  try {
+    const supabase = getSupabaseBrowserClient()
+    const { data } = await supabase.rpc('get_arena_season')
+    const payload = (data ?? {}) as {
+      number?: number
+      startedAt?: string | null
+      endedAt?: string | null
+    }
+    return {
+      number: Math.max(1, Math.round(Number(payload.number ?? 1))),
+      startedAt: payload.startedAt ?? null,
+      endedAt: payload.endedAt ?? null,
+    }
+  } catch {
+    return { number: 1, startedAt: null, endedAt: null }
+  }
+}
+
+export function useArenaSeason(): ArenaSeason {
+  const [season, setSeason] = useState<ArenaSeason>({ number: 1, startedAt: null, endedAt: null })
+
+  useEffect(() => {
+    let active = true
+    getArenaSeason().then((next) => {
+      if (active) setSeason(next)
+    })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  return season
 }
 
 export async function settleArenaRp(matchId: string): Promise<ArenaRpResult> {

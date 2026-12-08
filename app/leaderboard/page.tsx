@@ -19,7 +19,7 @@ type Props = {
 export default async function LeaderboardPage({ searchParams }: Props) {
   const [{ scope, mode }, realData] = await Promise.all([searchParams, getLeaderboardData()])
 
-  if (realData) return <Leaderboard data={realData} initialScope={scope} mode={mode} />
+  if (realData) return <Leaderboard data={realData} initialScope={scope} mode={mode} real />
   if (isSupabaseConfigured()) return <LeaderboardEmpty />
 
   const data = await getLeaderboard()

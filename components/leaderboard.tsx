@@ -12,6 +12,8 @@ type Props = {
   data: LeaderboardData
   initialScope?: string
   mode?: string
+  /** True when the rows come from the live backend (no per-language data yet). */
+  real?: boolean
 }
 
 const SCOPES = [
@@ -23,14 +25,23 @@ const SCOPES = [
 
 type Scope = (typeof SCOPES)[number]['id']
 
-export function Leaderboard({ data, initialScope = 'global', mode = '60s' }: Props) {
+export function Leaderboard({ data, initialScope = 'global', mode = '60s', real = false }: Props) {
   const { session } = useSession()
   const signedIn = Boolean(session)
   const myHandle = session?.handle ?? data.me.handle
-  const start = SCOPES.some((s) => s.id === initialScope) ? (initialScope as Scope) : 'global'
+  const hasArabic = data.rows.some((row) => row.lang === 'ar')
+  const hasArabizi = data.rows.some((row) => row.lang === 'arabizi')
+  const scopes = SCOPES.filter(
+    (s) =>
+      s.id === 'global' ||
+      s.id === 'morocco' ||
+      (s.id === 'arabic' && hasArabic) ||
+      (s.id === 'arabizi' && hasArabizi),
+  )
+  const start = scopes.some((s) => s.id === initialScope) ? (initialScope as Scope) : 'global'
   const [active, setActive] = useState<Scope>(start)
   const { me, league } = data
-  const scope = SCOPES.find((s) => s.id === active)!
+  const scope = scopes.find((s) => s.id === active) ?? SCOPES[0]
 
   const rows = data.rows
     .filter((r) =>
@@ -60,8 +71,9 @@ export function Leaderboard({ data, initialScope = 'global', mode = '60s' }: Pro
               <div>
                 <h1 className="text-3xl font-black tracking-tight sm:text-4xl">Leaderboard</h1>
                 <p className="mt-2 text-sm text-mute">
-                  {me.season.name} · week {me.season.week} of {me.season.weeks} · {me.season.daysLeft} days left · ranked{' '}
-                  {mode}
+                  {real
+                    ? 'All-time ladder · every mode'
+                    : `${me.season.name} · week ${me.season.week} of ${me.season.weeks} · ${me.season.daysLeft} days left · ranked ${mode}`}
                 </p>
               </div>
               <div
@@ -69,7 +81,7 @@ export function Leaderboard({ data, initialScope = 'global', mode = '60s' }: Pro
                 role="tablist"
                 aria-label="Leaderboard scope"
               >
-                {SCOPES.map((s) => (
+                {scopes.map((s) => (
                   <button
                     key={s.id}
                     role="tab"
@@ -196,7 +208,10 @@ export function Leaderboard({ data, initialScope = 'global', mode = '60s' }: Pro
                   <div>
                     <p className="text-sm font-semibold">Not on this board yet</p>
                     <p className="mt-1 text-sm text-mute">
-                      Race 10 {scope.label} runs this season to qualify. Your global rank is #{me.globalRank.toLocaleString('en-US')}.
+                      {real
+                        ? `Race 10 ${scope.label} runs to qualify.`
+                        : `Race 10 ${scope.label} runs this season to qualify.`}{' '}
+                      Your global rank is #{me.globalRank.toLocaleString('en-US')}.
                     </p>
                   </div>
                   <Link
@@ -233,32 +248,38 @@ export function Leaderboard({ data, initialScope = 'global', mode = '60s' }: Pro
             )}
 
             <p className="mt-4 flex items-center gap-2 text-xs text-mute">
-              <ShieldCheck className="h-3.5 w-3.5" /> Top-100 runs are replay-verified. Sustained speeds above 300 CPM
-              wait for review before appearing.
+              <ShieldCheck className="h-3.5 w-3.5" />{' '}
+              {real
+                ? 'Ratings come from server-verified runs.'
+                : 'Top-100 runs are replay-verified. Sustained speeds above 300 CPM wait for review before appearing.'}
             </p>
           </section>
 
           <aside className="min-w-0">
-            <h2 className="text-lg font-bold">{signedIn ? 'Your weekly league' : 'Weekly league'}</h2>
+            <h2 className="text-lg font-bold">
+              {real ? 'Top 10' : signedIn ? 'Your weekly league' : 'Weekly league'}
+            </h2>
             <p className="mt-1 text-sm text-mute">
-              {signedIn ? `${me.division.split(' ')[0]} · ` : ''}30 players · resets Sunday 23:59
+              {real
+                ? 'Top players by rating · every mode'
+                : `${signedIn ? `${me.division.split(' ')[0]} · ` : ''}30 players · resets Sunday 23:59`}
             </p>
             <ol className="mt-5 text-sm">
               {league.map((l, i) => {
-                const promote = l.pos <= 5
-                const demote = l.pos >= 26
+                const promote = !real && l.pos <= 5
+                const demote = !real && l.pos >= 26
                 return (
                   <li key={l.handle}>
                     {i > 0 && league[i - 1].pos + 1 !== l.pos && (
                       <div className="py-1 text-center font-mono text-xs text-faint">···</div>
                     )}
-                    {l.pos === 6 && (
+                    {!real && l.pos === 6 && (
                       <div className="flex items-center gap-2 py-2 text-[11px] font-medium text-ok">
                         <ArrowUp className="h-3 w-3" /> promotion
                         <span className="h-px flex-1 bg-ok/40" />
                       </div>
                     )}
-                    {l.pos === 26 && (
+                    {!real && l.pos === 26 && (
                       <div className="flex items-center gap-2 py-2 text-[11px] font-medium text-err">
                         <ArrowDown className="h-3 w-3" /> demotion
                         <span className="h-px flex-1 bg-err/40" />
@@ -285,7 +306,9 @@ export function Leaderboard({ data, initialScope = 'global', mode = '60s' }: Pro
               })}
             </ol>
             <p className="mt-5 border-t border-line pt-4 text-xs leading-relaxed text-mute">
-              Top 5 promote, bottom 5 demote. League points come from rated duels and the Daily Gauntlet.
+              {real
+                ? 'Top players by rating across duels and daily runs.'
+                : 'Top 5 promote, bottom 5 demote. League points come from rated duels and the Daily Gauntlet.'}
             </p>
           </aside>
         </div>

@@ -43,6 +43,7 @@ export type RunReward = {
 
 export type LastRun = {
   runId?: string
+  textId?: string
   mode: RunMode
   stats: RunStats
   outcome?: Outcome
@@ -56,6 +57,8 @@ export type LastRun = {
   rpDelta?: number
   myHandle?: string
   myRating?: number
+  saved?: boolean
+  saveError?: string
 }
 
 export type LangMeta = {
@@ -152,17 +155,88 @@ export type Me = {
   rp?: number
 }
 
+export type PastGauntlet = {
+  number: number
+  date: string
+  weekday: string
+  category: string
+  title: string
+}
+
+export type DailyLeaderRow = {
+  rank: number
+  handle: string
+  country: string
+  wpm: number
+  accuracy: number
+}
+
+export type DailyLeaderboardData = {
+  date: string
+  rows: DailyLeaderRow[]
+  me: {
+    rank: number
+    percentile: number
+    total: number
+    wpm: number
+    accuracy: number
+  } | null
+}
+
+export type StreakStatus = {
+  streak: number
+  best: number
+  covered: number
+  missed: string[]
+  cost: number
+  diamonds: number
+  canRepair: boolean
+}
+
 export type GauntletData = {
   meta: GauntletMeta
   texts: Record<Lang, string>
   me: Me
   langs: LangMeta[]
+  archive?: PastGauntlet[]
+  leaderboard?: DailyLeaderboardData
+  streakStatus?: StreakStatus
 }
 
 export type LeaderboardData = {
   rows: LeaderRow[]
   league: LeagueRow[]
   me: Me
+}
+
+export type ProfileCosmetics = {
+  title: string | null
+  color: string | null
+  frame: string | null
+}
+
+export type AppNotification = {
+  id: number
+  kind: string
+  title: string
+  body: string
+  href: string | null
+  readAt: string | null
+  createdAt: string
+}
+
+export type AchievementTier = 'common' | 'rare' | 'epic' | 'legendary'
+
+export type Achievement = {
+  id: string
+  name: string
+  description: string
+  icon: string
+  tier: AchievementTier
+  current: number
+  target: number
+  unit: string
+  unlocked: boolean
 }
 
 export type ProfileData = {
@@ -173,6 +247,8 @@ export type ProfileData = {
   recentRuns: RecentRun[]
   rivals: RivalRow[]
   joined: string
+  cosmetics?: ProfileCosmetics
+  achievements?: Achievement[]
 }
 
 export type ArenaLeaderRow = {
@@ -182,9 +258,23 @@ export type ArenaLeaderRow = {
   rp: number
 }
 
+export type ArenaSeasonPayout = {
+  handle: string
+  placement: number
+  rp: number
+  sparks: number
+  diamonds: number
+}
+
+export type ArenaSeasonPayoutsData = {
+  season: number
+  rows: ArenaSeasonPayout[]
+}
+
 export type ArenaLeaderboardData = {
   rows: ArenaLeaderRow[]
   me: { handle: string; rp: number; rank: number } | null
+  payouts?: ArenaSeasonPayoutsData
 }
 
 export type DuelSetup = {

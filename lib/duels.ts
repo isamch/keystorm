@@ -213,6 +213,7 @@ export async function findDuel(
   duration: number,
   lang: Lang,
   category: TextCategory | null = null,
+  rated = true,
 ): Promise<DuelResponse> {
   if (!isSupabaseConfigured()) return unavailable()
 
@@ -222,6 +223,7 @@ export async function findDuel(
       p_duration: duration,
       p_lang: lang,
       p_category: category,
+      p_rated: rated,
     })
     if (error) return { match: null, error: error.message }
     const match = normalizeDuelMatch(data)

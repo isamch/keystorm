@@ -1,10 +1,24 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, ArrowRight, Check, Copy, Ghost, History, Lock, Quote, RotateCcw, Swords } from 'lucide-react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Copy,
+  Ghost,
+  History,
+  Loader2,
+  Lock,
+  Quote,
+  RotateCcw,
+  Snowflake,
+  Swords,
+  Trophy,
+} from 'lucide-react'
 
-import { AccountGate } from '@/components/auth/account-gate'
 import { AppFrame } from '@/components/AppFrame'
 import { CurrencyBadge } from '@/components/economy/currency'
 import { Keyboard } from '@/components/Keyboard'
@@ -12,8 +26,10 @@ import { RunEcho } from '@/components/run-echo'
 import { TypingText } from '@/components/TypingText'
 import { shareText } from '@/components/ShareCard'
 import { useLastRun } from '@/app/providers'
-import { useSession } from '@/lib/session'
+import { refreshSession, useSession } from '@/lib/session'
 import { completeRun } from '@/lib/complete-run'
+import { getDailyLeaderboard } from '@/lib/daily-board-client'
+import { repairStreakDay } from '@/lib/streak-client'
 import { randomDailyText } from '@/lib/daily-texts'
 import { playFinishSound, playLoseSound } from '@/lib/sound'
 import { newRunId } from '@/lib/run-id'
@@ -21,7 +37,7 @@ import { isSupabaseConfigured } from '@/lib/supabase/config'
 import { TEXT_CATEGORY_LABELS, fetchDailyText, type RaceText } from '@/lib/text-corpus'
 import type { LastRun, RunReward } from '@/lib/types'
 import { useTyping, type RunStats } from '@/hooks/use-typing'
-import type { GauntletData, Lang } from '@/lib/types'
+import type { DailyLeaderboardData, GauntletData, Lang, PastGauntlet, StreakStatus } from '@/lib/types'
 
 type Props = {
   data: GauntletData
@@ -32,15 +48,6 @@ type Props = {
 }
 
 const MAX_ATTEMPTS = 3
-
-const PAST_GAUNTLETS = [
-  { number: 141, weekday: 'Sunday', kind: 'Pangrams', players: 19_442, bestWpm: 96 },
-  { number: 140, weekday: 'Saturday', kind: 'Common words', players: 21_018, bestWpm: 101 },
-  { number: 139, weekday: 'Friday', kind: 'Code symbols', players: 17_306, bestWpm: 88 },
-  { number: 138, weekday: 'Thursday', kind: 'Arabic poetry', players: 16_721, bestWpm: 74 },
-  { number: 137, weekday: 'Wednesday', kind: 'Numbers', players: 20_115, bestWpm: 92 },
-  { number: 136, weekday: 'Tuesday', kind: 'Common words', players: 22_340, bestWpm: 105 },
-]
 
 export function DailyGauntlet({
   data,
@@ -53,6 +60,7 @@ export function DailyGauntlet({
   const { setLast } = useLastRun()
   const { session, ready: sessionReady } = useSession()
   const signedIn = Boolean(session)
+  const guestMode = guest || (sessionReady && !signedIn)
   const [lang, setLang] = useState<Lang>(initialLang)
   const [text, setText] = useState(() => initialText ?? randomDailyText(initialLang))
   const [raceText, setRaceText] = useState<RaceText | null>(null)
@@ -63,10 +71,13 @@ export function DailyGauntlet({
   const [finishReady, setFinishReady] = useState(false)
   const [runs, setRuns] = useState(attemptsUsed)
   const [best, setBest] = useState<number | null>(null)
+  const [board, setBoard] = useState<DailyLeaderboardData | null>(data.leaderboard ?? null)
+  const [saveError, setSaveError] = useState<string | null>(null)
   const resultRef = useRef<HTMLDivElement>(null)
   const echoOpenedRef = useRef(false)
 
-  const storageKey = `keystorm:daily:${data.meta.number}`
+  const dailyKey = raceText?.date ?? raceText?.id ?? data.meta.number
+  const storageKey = `keystorm:daily:${dailyKey}`
 
   useEffect(() => {
     try {
@@ -114,30 +125,56 @@ export function DailyGauntlet({
   const meta = data.langs.find((l) => l.id === lang)!
   const outOfAttempts = runs >= MAX_ATTEMPTS && !result
   const engine = useTyping(text, {
-    enabled: signedIn && !result && !outOfAttempts && !textLoading,
+    enabled: (signedIn || guestMode) && !result && !outOfAttempts && !textLoading,
     onFinish: (s) => {
       const nextRuns = Math.min(MAX_ATTEMPTS, runs + 1)
       const nextBest = best === null ? s.wpm : Math.max(best, s.wpm)
       setResult(s)
       setReward(null)
-      setRuns(nextRuns)
-      setBest(nextBest)
+      setSaveError(null)
       echoOpenedRef.current = false
-      setFinishReady(guest)
-      const run: LastRun = { mode: 'daily', stats: s, runId: newRunId() }
+      const run: LastRun = { mode: 'daily', stats: s, runId: newRunId(), textId: raceText?.id }
       setLast(run)
-      if (!guest) {
-        void completeRun(run)
-          .then((completed) => {
-            setLast(completed)
-            setReward(completed.reward ?? null)
-          })
-          .catch(() => {})
-          .finally(() => setFinishReady(true))
+
+      const persist = () => {
+        setRuns(nextRuns)
+        setBest(nextBest)
+        try {
+          window.localStorage.setItem(storageKey, JSON.stringify({ used: nextRuns, best: nextBest }))
+        } catch {}
       }
-      try {
-        window.localStorage.setItem(storageKey, JSON.stringify({ used: nextRuns, best: nextBest }))
-      } catch {}
+
+      if (guestMode || !isSupabaseConfigured()) {
+        persist()
+        setFinishReady(true)
+        return
+      }
+
+      if (!raceText) {
+        setSaveError('The daily text did not load, so this run was not saved.')
+        setFinishReady(true)
+        return
+      }
+
+      void completeRun(run)
+        .then((completed) => {
+          if (completed.saved === false) {
+            setSaveError(completed.saveError ?? 'Run was not saved.')
+            setFinishReady(true)
+            return
+          }
+          persist()
+          setLast(completed)
+          setReward(completed.reward ?? null)
+          setFinishReady(true)
+          void getDailyLeaderboard().then((next) => {
+            if (next) setBoard(next)
+          })
+        })
+        .catch((error: unknown) => {
+          setSaveError(error instanceof Error ? error.message : 'Run was not saved.')
+          setFinishReady(true)
+        })
     },
   })
 
@@ -195,37 +232,24 @@ export function DailyGauntlet({
 
   const racing = engine.started && !result
   const left = MAX_ATTEMPTS - runs
-  const percentile = result ? Math.max(1, Math.min(99, Math.round(100 - result.wpm * 0.85))) : 0
-
-  if (sessionReady && !signedIn) {
-    return (
-      <AppFrame active="daily" guest={guest}>
-        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          <AccountGate
-            title="The Daily Gauntlet needs an account"
-            description="Daily runs are ranked, counted in your streak, and pay out rewards. Create a free account to play today's text — or keep practising in Free Play."
-            next="/play/daily"
-          />
-        </main>
-      </AppFrame>
-    )
-  }
 
   return (
-    <AppFrame active="daily" quiet={racing} guest={guest}>
+    <AppFrame active="daily" quiet={racing} guest={guestMode}>
       <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-5 py-5 sm:px-8 sm:py-8">
           {/* Heading group */}
           <div className="flex shrink-0 flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div className="min-w-0">
               <h1 className="text-2xl font-black tracking-tight sm:text-3xl">
-                Daily Gauntlet <span className="text-warm">#{data.meta.number}</span>
+                Daily Gauntlet{' '}
+                <span className="text-warm">
+                  {raceText?.date ? raceText.date : `#${data.meta.number}`}
+                </span>
               </h1>
               <p className="mt-1.5 text-xs text-mute sm:text-sm">
-                {data.meta.weekday} ·{' '}
+                {raceText?.date ? raceText.date : data.meta.weekday} ·{' '}
                 {raceText ? TEXT_CATEGORY_LABELS[raceText.category] : data.meta.kind} ·{' '}
-                {raceText ? 'the same text for everyone today' : 'a fresh short text every run'} ·{' '}
-                <span className="tabular text-dim">{data.meta.playersToday.toLocaleString('en-US')}</span> players today
+                {raceText ? 'the same text for everyone today' : 'a fresh short text every run'}
               </p>
             </div>
             <div
@@ -261,6 +285,18 @@ export function DailyGauntlet({
               ))}
             </div>
           </div>
+
+          {guestMode && (
+            <p className="mt-3 shrink-0 text-xs text-mute">
+              Playing as a guest · sign in to save this run, keep a streak, and earn rewards.
+            </p>
+          )}
+
+          {saveError && (
+            <p className="mt-3 shrink-0 rounded-lg border border-err/30 bg-err/10 px-3 py-2 text-xs text-err">
+              {saveError}
+            </p>
+          )}
 
           {/* Live readout */}
           <div className="mt-5 flex shrink-0 items-end justify-between gap-6 border-b border-line pb-3 sm:mt-6">
@@ -346,10 +382,9 @@ export function DailyGauntlet({
             {result ? (
               <Finished
                 stats={result}
-                percentile={percentile}
                 left={left}
                 best={best}
-                guest={guest}
+                guest={guestMode}
                 number={data.meta.number}
                 country={data.me.country}
                 streak={data.me.streak}
@@ -394,8 +429,15 @@ export function DailyGauntlet({
             {result && raceText && <LearningCard text={raceText} />}
           </div>
 
+          {/* Today's board, out of the way during a race */}
+          {!racing && <DailyBoard board={board} />}
+
+          {!racing && !guestMode && data.streakStatus && (
+            <StreakRepair status={data.streakStatus} />
+          )}
+
           {/* Archive, out of the way during a race */}
-          {!racing && <Archive />}
+          {!racing && <Archive items={data.archive ?? []} />}
 
           {/* Other ways in */}
           {!racing && (
@@ -410,10 +452,20 @@ export function DailyGauntlet({
                 onClick={() => router.push('/play/duel?opponent=bot')}
                 className="flex items-center gap-2 whitespace-nowrap text-dim transition-colors duration-150 ease-out hover:text-fg"
               >
-                <Ghost className="h-4 w-4" /> Ghost race your best ({data.me.bestWpm} WPM)
+                <Ghost className="h-4 w-4" />{' '}
+                {data.me.bestWpm > 0
+                  ? `Ghost race your best (${data.me.bestWpm} WPM)`
+                  : 'Ghost race'}
               </button>
               <span className="text-mute sm:ml-auto">
-                Streak <span className="tabular font-semibold text-fg">{data.me.streak}</span> · 1 freeze left this week
+                {guestMode ? (
+                  'Sign in to keep a streak'
+                ) : (
+                  <>
+                    Streak <span className="tabular font-semibold text-fg">{data.me.streak}</span>{' '}
+                    {data.me.streak === 1 ? 'day' : 'days'}
+                  </>
+                )}
               </span>
             </div>
           )}
@@ -512,7 +564,149 @@ function LearningCard({ text }: { text: RaceText }) {
   )
 }
 
-function Archive() {
+function dayLabel(value: string): string {
+  const date = new Date(`${value}T00:00:00Z`)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  })
+}
+
+function StreakRepair({ status: initial }: { status: StreakStatus }) {
+  const router = useRouter()
+  const [status, setStatus] = useState(initial)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setStatus(initial)
+  }, [initial])
+
+  const repair = async (day: string) => {
+    setBusy(day)
+    setError(null)
+    const result = await repairStreakDay(day)
+    if (!result.ok) {
+      setError(result.error)
+      setBusy(null)
+      return
+    }
+    setStatus(result.status)
+    refreshSession()
+    router.refresh()
+    setBusy(null)
+  }
+
+  return (
+    <section className="mt-12 border-t border-line pt-8">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="flex items-center gap-2 text-lg font-bold">
+            <Snowflake className="h-4 w-4 text-cold" /> Streak freeze
+          </h2>
+          <p className="mt-1 text-sm text-mute">
+            <span className="tabular font-semibold text-fg">{status.streak}</span>{' '}
+            {status.streak === 1 ? 'day' : 'days'} now · best{' '}
+            <span className="tabular font-semibold text-fg">{status.best}</span> ·{' '}
+            <span className="tabular font-semibold text-fg">{status.covered}</span> repaired.
+          </p>
+        </div>
+        <CurrencyBadge kind="diamonds" value={status.diamonds} />
+      </div>
+
+      {status.missed.length === 0 ? (
+        <p className="mt-4 rounded-xl border border-ok/30 bg-ok/[0.06] px-4 py-3 text-sm text-dim">
+          No gaps to repair right now. Miss a day and you can bring the streak back for{' '}
+          <span className="tabular font-semibold text-fg">{status.cost}</span> diamonds.
+        </p>
+      ) : (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {status.missed.map((day) => (
+            <button
+              key={day}
+              type="button"
+              disabled={busy !== null || status.diamonds < status.cost}
+              onClick={() => void repair(day)}
+              className="inline-flex items-center gap-2 rounded-lg border border-line bg-panel/60 px-3 py-2 text-xs font-semibold text-dim transition-colors hover:border-cold/40 hover:text-fg disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {busy === day ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Snowflake className="h-3.5 w-3.5 text-cold" />}
+              Repair {dayLabel(day)}
+              <span className="tabular font-mono text-[11px] text-mute">{status.cost}◆</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {status.missed.length > 0 && status.diamonds < status.cost && (
+        <p className="mt-3 text-xs text-mute">Not enough diamonds to repair yet.</p>
+      )}
+      {error && (
+        <p className="mt-3 rounded-lg border border-err/30 bg-err/10 px-3 py-2 text-xs text-err">{error}</p>
+      )}
+    </section>
+  )
+}
+
+function DailyBoard({ board }: { board: DailyLeaderboardData | null }) {
+  return (
+    <section className="mt-12 border-t border-line pt-8">
+      <div className="flex items-end justify-between gap-4">
+        <div>
+          <h2 className="flex items-center gap-2 text-lg font-bold">
+            <Trophy className="h-4 w-4 text-warm" /> Today&apos;s leaderboard
+          </h2>
+          <p className="mt-1 text-sm text-mute">Best run per player · updates as people finish.</p>
+        </div>
+        {board?.me && (
+          <span className="shrink-0 text-right text-xs text-mute">
+            <span className="block font-mono text-sm font-semibold text-fg">
+              #{board.me.rank} of {board.me.total}
+            </span>
+            {board.me.total >= 5 ? `Top ${board.me.percentile}%` : `${board.me.wpm} WPM`}
+          </span>
+        )}
+      </div>
+
+      {!board || board.rows.length === 0 ? (
+        <p className="mt-4 rounded-xl border border-line bg-panel/60 p-5 text-sm text-mute">
+          No daily runs yet today. Be the first on the board.
+        </p>
+      ) : (
+        <ol className="mt-4 divide-y divide-line border-y border-line">
+          {board.rows.map((row) => (
+            <li key={`${row.rank}-${row.handle}`} className="flex items-center gap-3 py-2.5 sm:gap-4">
+              <span className="w-9 shrink-0 font-mono text-xs text-mute">#{row.rank}</span>
+              <Link
+                href={`/profile/${encodeURIComponent(row.handle)}`}
+                className="min-w-0 flex-1 truncate text-sm font-semibold transition-colors hover:text-warm"
+              >
+                @{row.handle}
+              </Link>
+              <span className="hidden font-mono text-xs text-mute sm:inline">{row.country}</span>
+              <span className="tabular w-20 text-right font-mono text-sm font-semibold">
+                {row.wpm} <span className="text-[10px] text-mute">WPM</span>
+              </span>
+              <span className="tabular hidden w-16 text-right text-xs text-mute sm:inline">
+                {row.accuracy.toFixed(1)}%
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+
+      {board?.me && board.me.total >= 5 && (
+        <p className="mt-2 text-xs text-mute">
+          Your best: {board.me.wpm} WPM · top {board.me.percentile}% of {board.me.total}.
+        </p>
+      )}
+    </section>
+  )
+}
+
+function Archive({ items }: { items: PastGauntlet[] }) {
   return (
     <section className="mt-12 border-t border-line pt-8">
       <div className="flex items-end justify-between gap-4">
@@ -520,38 +714,43 @@ function Archive() {
           <h2 className="flex items-center gap-2 text-lg font-bold">
             <History className="h-4 w-4 text-mute" /> Past Gauntlets
           </h2>
-          <p className="mt-1 text-sm text-mute">Six days of texts, still scoreable — every attempt is archived.</p>
+          <p className="mt-1 text-sm text-mute">Recent daily texts from the corpus.</p>
         </div>
-        <span className="hidden text-xs text-mute sm:block">Read-only · results kept forever</span>
+        <span className="hidden text-xs text-mute sm:block">Read-only · one text per day</span>
       </div>
-      <ul className="mt-4 divide-y divide-line border-y border-line">
-        {PAST_GAUNTLETS.map((g) => (
-          <li key={g.number} className="grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-3 py-3 sm:gap-4">
-            <span className="font-mono text-xs text-mute">#{g.number}</span>
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-medium">
-                {g.weekday} · {g.kind}
+      {items.length === 0 ? (
+        <p className="mt-4 rounded-xl border border-line bg-panel/60 p-5 text-sm text-mute">
+          No past dailies are available yet.
+        </p>
+      ) : (
+        <ul className="mt-4 divide-y divide-line border-y border-line">
+          {items.map((g) => (
+            <li
+              key={g.date}
+              className="grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-3 py-3 sm:gap-4"
+            >
+              <span className="font-mono text-xs text-mute">#{g.number}</span>
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-medium">
+                  {g.weekday} ·{' '}
+                  {TEXT_CATEGORY_LABELS[g.category as keyof typeof TEXT_CATEGORY_LABELS] ?? g.category}
+                </span>
+                <span className="block truncate text-xs text-mute">{g.title}</span>
               </span>
-              <span className="tabular block text-xs text-mute">
-                {g.players.toLocaleString('en-US')} players
+              <span className="flex items-center gap-3">
+                <span className="hidden font-mono text-xs text-dim sm:inline">{g.date}</span>
+                <Lock className="h-3.5 w-3.5 text-faint" aria-label="Closed" />
               </span>
-            </span>
-            <span className="flex items-center gap-3">
-              <span className="tabular hidden font-mono text-xs text-dim sm:inline">
-                top {g.bestWpm} WPM
-              </span>
-              <Lock className="h-3.5 w-3.5 text-faint" aria-label="Closed" />
-            </span>
-          </li>
-        ))}
-      </ul>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   )
 }
 
 function Finished({
   stats,
-  percentile,
   left,
   best,
   guest,
@@ -564,7 +763,6 @@ function Finished({
   onEcho,
 }: {
   stats: RunStats
-  percentile: number
   left: number
   best: number | null
   guest: boolean
@@ -581,7 +779,15 @@ function Finished({
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(
-        shareText({ number, country, wpm: stats.wpm, accuracy: stats.accuracy, percentile, streak, grid: stats.grid }),
+        shareText({
+          number,
+          country,
+          wpm: stats.wpm,
+          accuracy: stats.accuracy,
+          consistency: stats.consistency,
+          streak,
+          grid: stats.grid,
+        }),
       )
     } catch {}
     setCopied(true)
@@ -592,7 +798,7 @@ function Finished({
     <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
       <div>
         <p className="text-xl font-bold sm:text-2xl">
-          {stats.netCpm} CPM — faster than {100 - percentile}% of players in Morocco.
+          {stats.wpm} WPM · {stats.netCpm} CPM
         </p>
         <p className="mt-1.5 text-sm text-mute">
           {stats.accuracy.toFixed(1)}% accuracy · {stats.consistency}% consistency ·{' '}

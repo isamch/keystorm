@@ -7,19 +7,26 @@ import { Wordmark } from './TopBar'
 
 type Props = {
   number: number
-  country: string
+  country?: string
   wpm: number
   accuracy: number
-  percentile: number
-  streak: number
+  consistency: number
+  streak?: number
   grid: boolean[]
 }
 
 const SHARE_HOST = 'keystorm.isamchajia.dev'
 
-export function shareText({ number, country, wpm, accuracy, percentile, streak, grid }: Props) {
+export function shareText({ number, country, wpm, accuracy, consistency, streak, grid }: Props) {
   const bar = grid.map((g) => (g ? '▰' : '▱')).join('')
-  return `Keystorm #${number}  ${country}\n${bar}   ${wpm} WPM\nAccuracy ${accuracy.toFixed(1)}%   Top ${percentile}%\nStreak ${streak}\n${SHARE_HOST}/d/${number}`
+  const lines = [
+    `Keystorm #${number}${country ? `  ${country}` : ''}`,
+    `${bar}   ${wpm} WPM`,
+    `Accuracy ${accuracy.toFixed(1)}%   Consistency ${consistency}%`,
+  ]
+  if (streak != null && streak > 0) lines.push(`Streak ${streak}`)
+  lines.push(`${SHARE_HOST}/d/${number}`)
+  return lines.join('\n')
 }
 
 export function ShareCard(props: Props) {
@@ -54,9 +61,11 @@ export function ShareCard(props: Props) {
     ctx.fillStyle = '#7d838d'
     ctx.font = '500 26px "JetBrains Mono", monospace'
     ctx.fillText(`KEYSTORM #${props.number}`, 80, 110)
-    ctx.textAlign = 'right'
-    ctx.fillText(props.country, 1000, 110)
-    ctx.textAlign = 'left'
+    if (props.country) {
+      ctx.textAlign = 'right'
+      ctx.fillText(props.country, 1000, 110)
+      ctx.textAlign = 'left'
+    }
 
     ctx.fillStyle = '#ffb020'
     ctx.font = '900 260px Archivo, sans-serif'
@@ -68,10 +77,14 @@ export function ShareCard(props: Props) {
 
     ctx.fillStyle = '#eceded'
     ctx.font = '700 40px Archivo, sans-serif'
-    ctx.fillText(`Top ${props.percentile}%`, 80, 640)
+    ctx.fillText(`Accuracy ${props.accuracy.toFixed(1)}%`, 80, 640)
     ctx.fillStyle = '#7d838d'
     ctx.font = '500 30px Archivo, sans-serif'
-    ctx.fillText(`${props.accuracy.toFixed(1)}% accuracy · ${props.streak} day streak`, 80, 690)
+    ctx.fillText(
+      `Consistency ${props.consistency}%${props.streak ? ` · ${props.streak} day streak` : ''}`,
+      80,
+      690,
+    )
 
     const gap = 10
     const total = 920
@@ -124,7 +137,7 @@ export function ShareCard(props: Props) {
       <div className="relative overflow-hidden rounded-2xl bg-fg p-6 text-ink">
         <div className="flex items-center justify-between font-mono text-xs font-medium text-ink/60">
           <span>Keystorm #{props.number}</span>
-          <span>{props.country}</span>
+          {props.country && <span>{props.country}</span>}
         </div>
         <div className="mt-6 flex items-end gap-2">
           <span className="tabular text-7xl font-black leading-none tracking-tight">{props.wpm}</span>
@@ -135,10 +148,12 @@ export function ShareCard(props: Props) {
             <span key={i} className={`h-3 flex-1 rounded-[3px] ${g ? 'bg-ink' : 'border border-ink/25'}`} />
           ))}
         </div>
-        <div className="mt-5 grid grid-cols-3 gap-2 text-sm">
+        <div
+          className={`mt-5 grid gap-2 text-sm ${props.streak != null ? 'grid-cols-3' : 'grid-cols-2'}`}
+        >
           <Stat label="Accuracy" value={`${props.accuracy.toFixed(1)}%`} />
-          <Stat label="Percentile" value={`Top ${props.percentile}%`} />
-          <Stat label="Streak" value={`${props.streak} days`} />
+          <Stat label="Consistency" value={`${props.consistency}%`} />
+          {props.streak != null && <Stat label="Streak" value={`${props.streak} days`} />}
         </div>
         <div className="mt-6 flex items-center justify-between border-t border-ink/15 pt-4">
           <span className="font-mono text-xs text-ink/60">

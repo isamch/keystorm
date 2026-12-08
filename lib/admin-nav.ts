@@ -1,4 +1,4 @@
-export type AdminTab = 'overview' | 'settings' | 'users' | 'rooms' | 'content' | 'audit' | 'profile'
+export type AdminTab = 'overview' | 'settings' | 'users' | 'rooms' | 'tournaments' | 'content' | 'audit' | 'profile'
 
 export type AdminNavItem = {
   id: AdminTab
@@ -12,6 +12,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
   { id: 'settings', label: 'Game settings', href: '/admin/settings', note: 'Every default, flag, and gate in one place.' },
   { id: 'users', label: 'Users', href: '/admin/users', note: 'Roles, verification, and account status.' },
   { id: 'rooms', label: 'Rooms', href: '/admin/rooms', note: 'Live lobbies and room policy.' },
+  { id: 'tournaments', label: 'Tournaments', href: '/admin/tournaments', note: 'Scheduled events, entry fees, and prize pools.' },
   { id: 'content', label: 'Content', href: '/admin/content', note: 'Editorial pages and blog visibility.' },
   { id: 'audit', label: 'Audit log', href: '/admin/audit', note: 'Who changed what, and when.' },
   { id: 'profile', label: 'Profile', href: '/admin/profile', note: 'Your admin identity and account access.' },
@@ -43,6 +44,7 @@ export function adminTabFromPath(pathname: string): AdminTab {
   if (pathname.startsWith('/admin/settings')) return 'settings'
   if (pathname.startsWith('/admin/users')) return 'users'
   if (pathname.startsWith('/admin/rooms')) return 'rooms'
+  if (pathname.startsWith('/admin/tournaments')) return 'tournaments'
   if (pathname.startsWith('/admin/content')) return 'content'
   if (pathname.startsWith('/admin/audit')) return 'audit'
   if (pathname.startsWith('/admin/profile')) return 'profile'

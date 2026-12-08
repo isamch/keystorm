@@ -20,12 +20,15 @@ export async function completeRun(run: LastRun): Promise<LastRun> {
       )
     : { awarded: false, sparks: 0, diamonds: 0 }
 
+  const stored = saved.saved || Boolean(saved.exists)
+  const saveError = stored ? undefined : saved.error ?? 'Run was not saved.'
+
   if (process.env.NODE_ENV !== 'production') {
-    if (!saved.saved && !saved.exists) {
-      console.warn('Run was not saved', saved.error ?? 'no session or rejected run')
+    if (!stored) {
+      console.warn('Run was not saved', saveError)
     }
     if (reward.error) console.warn('Reward was not saved', reward.error)
   }
 
-  return { ...run, reward }
+  return { ...run, reward, saved: stored, saveError }
 }

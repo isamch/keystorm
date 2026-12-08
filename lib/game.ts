@@ -21,6 +21,7 @@ export type RoomPlayer = {
 }
 
 export type Room = {
+  id?: string
   roomCode: string
   visibility: RoomVisibility
   privateCode?: string
@@ -73,6 +74,7 @@ export type GameSettings = {
     daily: boolean
     practice: boolean
     blog: boolean
+    tournaments: boolean
   }
 }
 
@@ -117,12 +119,13 @@ export const DEFAULT_SETTINGS: GameSettings = {
   flags: {
     arena: true,
     rooms: true,
-    store: false,
+    store: true,
     ranked: false,
     duel: true,
     daily: true,
     practice: true,
     blog: true,
+    tournaments: true,
   },
 }
 
@@ -174,10 +177,18 @@ function removeJson(key: string) {
   } catch {}
 }
 
+function normalizeSettings(settings: GameSettings): GameSettings {
+  return {
+    ...settings,
+    brRoundSeconds: Math.max(15, Math.min(120, Math.round(settings.brRoundSeconds))),
+    flags: { ...settings.flags },
+  }
+}
+
 export function loadSettings(): GameSettings {
   const saved = readJson<Partial<GameSettings>>(SETTINGS_KEY)
   if (!saved) return cloneSettings(DEFAULT_SETTINGS)
-  return cloneSettings({
+  return normalizeSettings({
     ...DEFAULT_SETTINGS,
     ...saved,
     flags: { ...DEFAULT_SETTINGS.flags, ...(saved.flags ?? {}) },
@@ -185,7 +196,7 @@ export function loadSettings(): GameSettings {
 }
 
 export function saveSettings(settings: GameSettings) {
-  writeJson(SETTINGS_KEY, settings)
+  writeJson(SETTINGS_KEY, normalizeSettings(settings))
 }
 
 export function loadSettingsDraft(): GameSettings | null {

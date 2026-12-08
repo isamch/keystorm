@@ -30,6 +30,7 @@ import { useTyping, type RunStats } from '@/hooks/use-typing'
 import { useGameSettings } from '@/lib/game'
 import { useSession } from '@/lib/session'
 import { playFinishSound, playLoseSound } from '@/lib/sound'
+import { fetchRaceText } from '@/lib/text-corpus'
 
 type PracticeMode = 'time' | 'words' | 'quote' | 'custom'
 type SourceId = 'mixed' | 'prose' | 'code' | 'arabic'
@@ -102,6 +103,10 @@ export function FreePlay() {
   const [result, setResult] = useState<RunStats | null>(null)
   const [drillOpen, setDrillOpen] = useState(false)
   const [echoOpen, setEchoOpen] = useState(false)
+  const [starting, setStarting] = useState(false)
+  const [activeDir, setActiveDir] = useState<'ltr' | 'rtl'>('ltr')
+  const [activeId, setActiveId] = useState<string | null>(null)
+  const [activeTitle, setActiveTitle] = useState<string | null>(null)
 
   useEffect(() => {
     setSeconds(settings.practiceDefaultSeconds)
@@ -120,13 +125,21 @@ export function FreePlay() {
     return repeatTo(SOURCES[source].text, 1200)
   }, [mode, customText, quoteIndex, source, wordCount])
 
+  useEffect(() => {
+    if (mode === 'custom') {
+      setActiveDir(/[\u0600-\u06FF]/.test(customText) ? 'rtl' : 'ltr')
+      return
+    }
+    setActiveDir(SOURCES[source].dir ?? 'ltr')
+  }, [mode, source, customText])
+
   const engine = useTyping(activeText, {
     enabled: !setupOpen && !result,
     timeLimit: mode === 'time' ? seconds : undefined,
     onFinish: setResult,
   })
 
-  const dir = mode === 'custom' ? (/[\u0600-\u06FF]/.test(activeText) ? 'rtl' : 'ltr') : SOURCES[source].dir ?? 'ltr'
+  const dir = activeDir
   const racing = !setupOpen && engine.started && !result
   const canStart = mode !== 'custom' || setupText.length >= 20
   const runBadge =
@@ -161,11 +174,52 @@ export function FreePlay() {
     return () => window.removeEventListener('keydown', onEsc)
   }, [engine, racing])
 
-  const start = () => {
-    if (!canStart) return
+  const pullText = async (excludeId?: string | null) => {
+    if (mode !== 'time' && mode !== 'words') return null
+    const { text } = await fetchRaceText({
+      mode: 'freeplay',
+      lang: source === 'arabic' ? 'ar' : 'en',
+      category: source === 'prose' ? 'prose' : source === 'code' ? 'code' : null,
+      difficultyMin: 1,
+      difficultyMax: 5,
+      excludeId: excludeId ?? null,
+    })
+    if (!text) return null
+    return {
+      text: mode === 'words' ? takeWords(text.content, wordCount) : repeatTo(text.content, 1200),
+      dir: text.dir,
+      id: text.id,
+      title: text.title,
+    }
+  }
+
+  const start = async () => {
+    if (!canStart || starting) return
+
+    let next = {
+      text: setupText,
+      dir: (mode === 'custom'
+        ? /[\u0600-\u06FF]/.test(customText)
+          ? 'rtl'
+          : 'ltr'
+        : SOURCES[source].dir ?? 'ltr') as 'ltr' | 'rtl',
+      id: null as string | null,
+      title: mode === 'quote' ? 'Random quote' : null,
+    }
+
+    if (mode === 'time' || mode === 'words') {
+      setStarting(true)
+      const pulled = await pullText(null)
+      setStarting(false)
+      if (pulled) next = pulled
+    }
+
     engine.reset()
     setResult(null)
-    setActiveText(setupText)
+    setActiveDir(next.dir)
+    setActiveId(next.id)
+    setActiveTitle(next.title)
+    setActiveText(next.text)
     setSetupOpen(false)
   }
 
@@ -181,6 +235,25 @@ export function FreePlay() {
     setEchoOpen(false)
     setActiveText('')
     setSetupOpen(true)
+  }
+
+  const newText = async () => {
+    if (starting) return
+    if (mode !== 'time' && mode !== 'words') {
+      again()
+      return
+    }
+    setStarting(true)
+    const pulled = await pullText(activeId)
+    setStarting(false)
+    if (!pulled) return
+    engine.reset()
+    setResult(null)
+    setEchoOpen(false)
+    setActiveDir(pulled.dir)
+    setActiveId(pulled.id)
+    setActiveTitle(pulled.title)
+    setActiveText(pulled.text)
   }
 
   return (
@@ -375,11 +448,11 @@ export function FreePlay() {
                   <button
                     type="button"
                     onClick={start}
-                    disabled={!canStart}
+                    disabled={!canStart || starting}
                     className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-warm px-5 text-sm font-bold text-warm-ink transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0"
                   >
                     <Play className="h-4 w-4 fill-current" />
-                    Start practice
+                    {starting ? 'Loading…' : 'Start practice'}
                   </button>
                 </div>
               </section>
@@ -480,6 +553,17 @@ export function FreePlay() {
                     <RefreshCw className="h-3.5 w-3.5" />
                     Restart
                   </button>
+                  {(mode === 'time' || mode === 'words') && (
+                    <button
+                      type="button"
+                      onClick={newText}
+                      disabled={starting}
+                      className="inline-flex h-9 items-center gap-2 rounded-lg border border-line px-3 text-xs font-semibold text-mute transition-colors hover:text-fg disabled:opacity-40"
+                    >
+                      <Shuffle className="h-3.5 w-3.5" />
+                      {starting ? '…' : 'New text'}
+                    </button>
+                  )}
                   <Link
                     href="/play"
                     className="inline-flex h-9 items-center gap-2 rounded-lg border border-line px-3 text-xs font-semibold text-mute transition-colors hover:text-fg"
@@ -505,9 +589,16 @@ export function FreePlay() {
                   <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-warm">
                     {result ? 'Run complete' : engine.started ? 'In progress' : 'Press any key to start'}
                   </p>
-                  <p className="text-xs text-mute">
-                    {engine.index}/{engine.chars.length} characters
-                  </p>
+                  <div className="flex min-w-0 items-center gap-2">
+                    {activeTitle && (
+                      <span className="hidden max-w-[16rem] truncate text-[11px] font-medium text-mute sm:inline">
+                        {activeTitle}
+                      </span>
+                    )}
+                    <p className="shrink-0 text-xs text-mute">
+                      {engine.index}/{engine.chars.length} characters
+                    </p>
+                  </div>
                 </div>
                 <TypingText
                   chars={engine.chars}
@@ -561,6 +652,17 @@ export function FreePlay() {
                       <RefreshCw className="h-4 w-4" />
                       Race again
                     </button>
+                    {(mode === 'time' || mode === 'words') && (
+                      <button
+                        type="button"
+                        onClick={newText}
+                        disabled={starting}
+                        className="inline-flex h-10 items-center gap-2 rounded-lg border border-line px-4 text-sm font-semibold text-dim transition-colors hover:text-fg disabled:opacity-40"
+                      >
+                        <Shuffle className="h-4 w-4" />
+                        {starting ? 'Loading…' : 'New text'}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={newSetup}
@@ -599,6 +701,9 @@ export function FreePlay() {
                   variant={result.accuracy > 60 ? 'win' : 'loss'}
                   actions={[
                     { label: 'Try again', onClick: again, variant: 'primary' },
+                    ...(mode === 'time' || mode === 'words'
+                      ? [{ label: 'New text', onClick: newText }]
+                      : []),
                     { label: 'New setup', onClick: newSetup },
                   ]}
                   onClose={() => setEchoOpen(false)}

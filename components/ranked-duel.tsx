@@ -10,7 +10,6 @@ import { AppFrame } from '@/components/AppFrame'
 import { RaceCountdown, RaceTrack } from '@/components/race-ui'
 import { TypingStage } from '@/components/play/TypingStage'
 import { useLastRun } from '@/app/providers'
-import { completeRun } from '@/lib/complete-run'
 import {
   cancelDuel,
   divisionFor,
@@ -37,6 +36,7 @@ type Props = {
   humanIntent?: boolean
   challenging?: string
   matchCode?: string
+  initialRanked?: boolean
 }
 
 type Phase = 'lobby' | 'searching' | 'countdown' | 'racing' | 'waiting' | 'done'
@@ -56,13 +56,14 @@ const BOT_LEVELS: { id: BotLevel; label: string; note: string; wpm: number }[] =
   { id: 'expert', label: 'Expert', note: 'A 103 WPM ghost for a real test.', wpm: 103 },
 ]
 
-export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanIntent = false, challenging, matchCode }: Props) {
+export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanIntent = false, challenging, matchCode, initialRanked = true }: Props) {
   const router = useRouter()
   const { session, ready: sessionReady } = useSession()
   const { name: guestName, setName: setGuestName, ready: guestReady } = useGuestName()
   const { setLast } = useLastRun()
   const [phase, setPhase] = useState<Phase>('lobby')
   const [mode, setMode] = useState<Mode>(initialMode)
+  const [ranked, setRanked] = useState(initialRanked)
   const [limit, setLimit] = useState(duration)
   const [waited, setWaited] = useState(0)
   const [count, setCount] = useState(3)
@@ -95,6 +96,7 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
   const submittedRef = useRef(false)
   const serverFinalizedRef = useRef(false)
   const searchTokenRef = useRef(0)
+  const pollFailuresRef = useRef(0)
   const joinedRef = useRef(false)
   const oppProgressRef = useRef<{ index: number; wpm: number; at: number } | null>(null)
   const applyServerUpdateRef = useRef<(next: DuelMatch) => void>(() => {})
@@ -237,11 +239,6 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
     else playLoseSound()
     const run = { mode: 'duel' as const, stats, outcome: result, opponent: opp, duration: limit, runId: newRunId() }
     setLast(run)
-    if (signedIn) {
-      void completeRun(run)
-        .then(setLast)
-        .catch(() => {})
-    }
   }
 
   const engine = useTyping(matchText, {
@@ -444,6 +441,7 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
 
   const startServerSearch = async () => {
     const token = ++searchTokenRef.current
+    pollFailuresRef.current = 0
     setServerDuel(true)
     setMatchError(null)
     setMatch(null)
@@ -451,7 +449,7 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
     oppProgressRef.current = null
     setMatchText(setup.text)
     setPhase('searching')
-    const { match: found, error } = await findDuel(limit, 'en', null)
+    const { match: found, error } = await findDuel(limit, 'en', null, ranked)
     if (token !== searchTokenRef.current) {
       if (found && found.status === 'waiting') void cancelDuel(found.id).catch(() => {})
       return
@@ -580,7 +578,18 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
     const token = searchTokenRef.current
     const timer = window.setInterval(() => {
       void getDuel(id).then(({ match: next, error }) => {
-        if (error || !next || token !== searchTokenRef.current) return
+        if (token !== searchTokenRef.current) return
+        if (error || !next) {
+          pollFailuresRef.current += 1
+          if (pollFailuresRef.current >= 5) {
+            window.clearInterval(timer)
+            setMatchError('Lost connection to the duel. Try again.')
+            setPhase('lobby')
+            setServerDuel(false)
+          }
+          return
+        }
+        pollFailuresRef.current = 0
         applyServerUpdateRef.current(next)
       })
     }, 1000)
@@ -817,6 +826,8 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
             me={identityMe}
             mode={mode}
             onMode={setMode}
+            ranked={ranked}
+            onRanked={setRanked}
             limit={limit}
             onLimit={setLimit}
             onStart={startQueue}
@@ -842,6 +853,7 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
           <Searching
             waited={waited}
             mode={mode}
+            ranked={ranked}
             duration={limit}
             rating={identityMe.rating}
             onCancel={cancelSearch}
@@ -860,7 +872,7 @@ export function RankedDuel({ setup, duration = 60, initialMode = 'human', humanI
         {phase === 'waiting' && (
           <div className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center px-5 py-12 sm:px-8">
             <p className="text-sm font-medium text-mute">
-              {serverDuel ? 'Live duel' : 'Duel'} · {limit}s · English
+              {serverDuel ? (ranked ? 'Live ranked duel' : 'Live casual duel') : 'Duel'} · {limit}s · English
             </p>
             <h1 className="mt-2 text-4xl font-black tracking-tight sm:text-5xl">
               {matchError ? 'Run not submitted' : 'Run submitted'}
@@ -1042,6 +1054,8 @@ function Lobby({
   me,
   mode,
   onMode,
+  ranked,
+  onRanked,
   limit,
   onLimit,
   onStart,
@@ -1064,6 +1078,8 @@ function Lobby({
   me: DuelSetup['me']
   mode: Mode
   onMode: (m: Mode) => void
+  ranked: boolean
+  onRanked: (ranked: boolean) => void
   limit: number
   onLimit: (d: number) => void
   onStart: () => void
@@ -1138,10 +1154,12 @@ function Lobby({
           onClick={() => onMode('human')}
           icon={<User className="h-4 w-4" />}
           title="Human"
-          line={live ? 'Live · rated' : 'Practice challenge · unrated'}
+          line={live ? (ranked ? 'Live · ranked' : 'Live · casual') : 'Practice challenge · unrated'}
           note={
             live
-              ? 'Server-matched. Same text, same clock, real rating.'
+              ? ranked
+                ? 'Server-matched by rating. Same text, same clock, rating on the line.'
+                : 'Server-matched casual race. Same text, no rating change.'
               : 'Ghost race styled as your challenge. Unrated.'
           }
           locked={humanLocked}
@@ -1155,6 +1173,41 @@ function Lobby({
           note="Pick from five ghost speeds. No rating change."
         />
       </div>
+
+      {mode === 'human' && live && signedIn && (
+        <div className="mt-3 flex flex-col gap-3 rounded-xl border border-line bg-panel/70 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-mute">Queue type</p>
+            <p className="mt-1 text-sm text-dim">
+              {ranked
+                ? 'Rating is on the line when both racers finish. Matchmaking prefers a close rating.'
+                : 'No rating change. Same live matchmaking, lower stakes.'}
+            </p>
+          </div>
+          <div className="flex gap-2" role="group" aria-label="Queue type">
+            <button
+              type="button"
+              onClick={() => onRanked(true)}
+              aria-pressed={ranked}
+              className={`rounded-lg border px-3 py-2 text-xs font-bold transition-colors ${
+                ranked ? 'border-warm/60 bg-warm/10 text-warm' : 'border-line bg-ink/30 text-mute hover:text-fg'
+              }`}
+            >
+              Ranked
+            </button>
+            <button
+              type="button"
+              onClick={() => onRanked(false)}
+              aria-pressed={!ranked}
+              className={`rounded-lg border px-3 py-2 text-xs font-bold transition-colors ${
+                !ranked ? 'border-warm/60 bg-warm/10 text-warm' : 'border-line bg-ink/30 text-mute hover:text-fg'
+              }`}
+            >
+              Casual
+            </button>
+          </div>
+        </div>
+      )}
 
       {mode === 'bot' && (
         <div className="mt-3 rounded-xl border border-line bg-panel/70 p-4">
@@ -1228,7 +1281,9 @@ function Lobby({
           <ShieldCheck className="h-3.5 w-3.5" />
           {mode === 'human'
             ? live
-              ? 'Live matchmaking · rated when both finish'
+              ? ranked
+                ? 'Live ranked queue · rating moves when both finish'
+                : 'Live casual queue · no rank change'
               : 'Practice challenge · no rank change'
             : 'Unrated · no rank change'}
         </p>
@@ -1240,7 +1295,8 @@ function Lobby({
           disabled={!canStart}
           className="flex items-center gap-2 whitespace-nowrap rounded-lg bg-warm px-5 py-3 text-sm font-bold text-warm-ink transition-transform duration-100 ease-out active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {mode === 'bot' ? 'Start ghost race' : 'Find opponent'} <ArrowRight className="h-4 w-4" />
+          {mode === 'bot' ? 'Start ghost race' : ranked ? 'Find ranked match' : 'Find casual match'}{' '}
+          <ArrowRight className="h-4 w-4" />
         </button>
         <span className="text-xs text-mute sm:ml-auto">
           {!signedIn && guestName.trim().length < 2
@@ -1330,6 +1386,7 @@ function ModeCard({
 function Searching({
   waited,
   mode,
+  ranked,
   duration,
   rating,
   onCancel,
@@ -1345,6 +1402,7 @@ function Searching({
 }: {
   waited: number
   mode: Mode
+  ranked: boolean
   duration: number
   rating: number
   onCancel: () => void
@@ -1362,7 +1420,14 @@ function Searching({
   return (
     <div className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center px-5 py-12 sm:px-8">
       <p className="text-sm font-medium text-mute">
-        {live ? 'Live duel' : mode === 'bot' ? 'Practice' : 'Practice challenge'} · {duration}s · English
+        {live
+          ? ranked
+            ? 'Live ranked duel'
+            : 'Live casual duel'
+          : mode === 'bot'
+            ? 'Practice'
+            : 'Practice challenge'}{' '}
+        · {duration}s · English
       </p>
       <h1 className="mt-2 text-4xl font-black tracking-tight sm:text-5xl">
         {live ? 'Waiting for an opponent' : mode === 'bot' ? 'Warming up your ghost' : 'Finding your opponent'}

@@ -8,12 +8,17 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
+    '/',
     '/admin/:path*',
     '/login',
     '/register',
-    '/play/rooms',
-    '/play/rooms/:path*',
-    '/play/battle-royale',
-    '/play/duel',
+    '/play',
+    '/play/:path*',
+    '/store',
+    '/leaderboard',
+    '/blog',
+    '/blog/:path*',
+    '/suspended',
+    '/maintenance',
   ],
 }

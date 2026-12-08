@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
   ArrowRight,
+  Bell,
   CalendarDays,
   ChevronDown,
   DoorOpen,
@@ -13,6 +14,7 @@ import {
   LogOut,
   Menu,
   ShieldCheck,
+  ShoppingBag,
   Swords,
   Trophy,
   UserRound,
@@ -22,13 +24,15 @@ import {
 } from 'lucide-react'
 
 import { CurrencyBadge } from '@/components/economy/currency'
+import { getMyRank } from '@/lib/arena'
 import { DEMO_WALLET, ME } from '@/lib/mock-data'
+import { useNotifications } from '@/lib/notifications'
 import { clearSession, useGuestName, useSession } from '@/lib/session'
 import { playKeySound } from '@/lib/sound'
 import { useUserSettings } from '@/lib/user-settings'
 import { isSupabaseConfigured } from '@/lib/supabase/config'
 import { getSupabaseBrowserClient } from '@/lib/supabase/client'
-import type { NavKey } from '@/lib/types'
+import type { AppNotification, NavKey } from '@/lib/types'
 
 const NAV = [
   { label: 'Play', href: '/play', match: '/play' },
@@ -71,6 +75,12 @@ const PLAY_MODES: PlayMode[] = [
     icon: CalendarDays,
   },
   {
+    label: 'Tournaments',
+    href: '/play/tournaments',
+    description: 'Scheduled races with prize pools',
+    icon: Trophy,
+  },
+  {
     label: 'Rooms',
     href: '/play/rooms',
     description: 'Private rooms with friends',
@@ -99,8 +109,14 @@ export function TopBar({ quiet = false, guest = false }: Props) {
   const [open, setOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const [playOpen, setPlayOpen] = useState(false)
+  const [notifOpen, setNotifOpen] = useState(false)
+  const [arenaRp, setArenaRp] = useState<number | null>(null)
+  const [nextPath, setNextPath] = useState(pathname)
   const soundOn = prefs.soundEnabled
   const accountRef = useRef<HTMLDivElement>(null)
+  const notifRef = useRef<HTMLDivElement>(null)
+  const { items: notifications, unread, read: readNotification, readAll: readAllNotifications } =
+    useNotifications(session?.id)
   const signedIn = Boolean(session) && !guest
   const wallet = session?.wallet ?? DEMO_WALLET
   const isAdmin = signedIn && (session?.role === 'owner' || session?.role === 'admin')
@@ -114,19 +130,39 @@ export function TopBar({ quiet = false, guest = false }: Props) {
     setOpen(false)
     setAccountOpen(false)
     setPlayOpen(false)
+    setNotifOpen(false)
   }, [pathname])
+
+  useEffect(() => {
+    setNextPath(pathname + (typeof window !== 'undefined' ? window.location.search : ''))
+  }, [pathname])
+
+  useEffect(() => {
+    if (!signedIn || !isSupabaseConfigured()) {
+      setArenaRp(null)
+      return
+    }
+    let active = true
+    void getMyRank().then(({ rp }) => {
+      if (active) setArenaRp(rp)
+    })
+    return () => {
+      active = false
+    }
+  }, [signedIn])
 
 
   useEffect(() => {
-    if (!open && !accountOpen && !playOpen) return
+    if (!open && !accountOpen && !playOpen && !notifOpen) return
     const close = () => {
       setOpen(false)
       setAccountOpen(false)
       setPlayOpen(false)
+      setNotifOpen(false)
     }
     window.addEventListener('resize', close)
     return () => window.removeEventListener('resize', close)
-  }, [open, accountOpen, playOpen])
+  }, [open, accountOpen, playOpen, notifOpen])
 
   useEffect(() => {
     if (!accountOpen) return
@@ -153,7 +189,23 @@ export function TopBar({ quiet = false, guest = false }: Props) {
     return () => document.removeEventListener('keydown', closeOnEscape)
   }, [playOpen])
 
-  const next = encodeURIComponent(pathname)
+  useEffect(() => {
+    if (!notifOpen) return
+    const closeOnOutside = (event: MouseEvent) => {
+      if (!notifRef.current?.contains(event.target as Node)) setNotifOpen(false)
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setNotifOpen(false)
+    }
+    document.addEventListener('mousedown', closeOnOutside)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('mousedown', closeOnOutside)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [notifOpen])
+
+  const next = encodeURIComponent(nextPath)
   const logOut = async () => {
     if (isSupabaseConfigured()) {
       await getSupabaseBrowserClient().auth.signOut()
@@ -161,6 +213,7 @@ export function TopBar({ quiet = false, guest = false }: Props) {
     clearSession()
     setAccountOpen(false)
     setPlayOpen(false)
+    setNotifOpen(false)
     setOpen(false)
   }
 
@@ -291,15 +344,75 @@ export function TopBar({ quiet = false, guest = false }: Props) {
               </button>
               {signedIn ? (
                 <>
+                  <div className="relative" ref={notifRef}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountOpen(false)
+                        setPlayOpen(false)
+                        setNotifOpen((value) => !value)
+                      }}
+                      aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
+                      aria-haspopup="menu"
+                      aria-expanded={notifOpen}
+                      className="relative grid h-9 w-9 place-items-center rounded-lg border border-line text-mute transition-colors hover:text-fg"
+                    >
+                      <Bell className="h-4 w-4" />
+                      {unread > 0 && (
+                        <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-warm px-1 text-[9px] font-bold text-warm-ink">
+                          {unread > 9 ? '9+' : unread}
+                        </span>
+                      )}
+                    </button>
+
+                    {notifOpen && (
+                      <div
+                        role="menu"
+                        aria-label="Notifications"
+                        className="absolute right-0 top-11 z-50 w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-line bg-ink/95 shadow-2xl shadow-black/40 backdrop-blur-xl"
+                      >
+                        <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2.5">
+                          <p className="text-sm font-bold">
+                            Notifications
+                            {unread > 0 && <span className="ml-1.5 text-xs font-semibold text-warm">{unread}</span>}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => void readAllNotifications()}
+                            disabled={unread === 0}
+                            className="text-[11px] font-semibold text-mute transition-colors hover:text-fg disabled:opacity-40"
+                          >
+                            Mark all read
+                          </button>
+                        </div>
+                        <div className="max-h-80 overflow-y-auto p-1.5">
+                          {notifications.length === 0 ? (
+                            <p className="px-3 py-6 text-center text-xs text-mute">No notifications yet.</p>
+                          ) : (
+                            notifications.map((item) => (
+                              <NotificationRow
+                                key={item.id}
+                                item={item}
+                                onRead={(id) => {
+                                  void readNotification(id)
+                                  setNotifOpen(false)
+                                }}
+                              />
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                   <div className="hidden items-center gap-1.5 lg:flex" aria-label="Your wallet">
                     <CurrencyBadge kind="diamonds" value={wallet.diamonds} />
                     <CurrencyBadge kind="sparks" value={wallet.sparks} />
                   </div>
                   <span
                     className="hidden items-center gap-1 font-mono text-xs text-mute xl:inline-flex"
-                    title={`${ME.division} · ${ME.rating} rating`}
+                    title={arenaRp != null ? 'Arena rank points' : `${ME.division} · ${ME.rating} rating`}
                   >
-                    <span className="text-fg">{ME.rating}</span> RP
+                    <span className="text-fg">{arenaRp ?? ME.rating}</span> RP
                   </span>
                   <div className="relative" ref={accountRef}>
                     <button
@@ -335,6 +448,15 @@ export function TopBar({ quiet = false, guest = false }: Props) {
                         >
                           <UserRound className="h-4 w-4" />
                           Profile
+                        </Link>
+                        <Link
+                          href="/store"
+                          role="menuitem"
+                          onClick={() => setAccountOpen(false)}
+                          className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-dim transition-colors hover:bg-raise hover:text-fg"
+                        >
+                          <ShoppingBag className="h-4 w-4" />
+                          Store
                         </Link>
                         {isAdmin && (
                           <Link
@@ -435,6 +557,12 @@ export function TopBar({ quiet = false, guest = false }: Props) {
                       </Link>
                     )}
                     <Link
+                      href="/store"
+                      className="rounded-lg border border-line px-3 py-2.5 text-center text-sm font-semibold text-fg"
+                    >
+                      Store
+                    </Link>
+                    <Link
                       href={`/profile/${session?.handle ?? 'isam'}`}
                       className="rounded-lg border border-line px-3 py-2.5 text-center text-sm font-semibold text-fg"
                     >
@@ -473,6 +601,56 @@ export function TopBar({ quiet = false, guest = false }: Props) {
         </div>
       )}
     </header>
+  )
+}
+
+function relativeTime(value: string): string {
+  const then = new Date(value).getTime()
+  if (!Number.isFinite(then)) return ''
+  const minutes = Math.max(0, Math.floor((Date.now() - then) / 60000))
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes}m ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}h ago`
+  const days = Math.floor(hours / 24)
+  if (days < 7) return `${days}d ago`
+  return new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+}
+
+function NotificationRow({ item, onRead }: { item: AppNotification; onRead: (id: number) => void }) {
+  const className = `flex w-full gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-raise ${
+    item.readAt === null ? 'bg-warm/[0.045]' : ''
+  }`
+  const content = (
+    <>
+      <span
+        className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${
+          item.readAt === null ? 'bg-warm' : 'bg-line'
+        }`}
+        aria-hidden
+      />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-baseline justify-between gap-2">
+          <span className="truncate text-xs font-semibold text-fg">{item.title}</span>
+          <span className="shrink-0 text-[10px] text-mute">{relativeTime(item.createdAt)}</span>
+        </span>
+        {item.body && <span className="mt-0.5 block text-[11px] leading-relaxed text-mute">{item.body}</span>}
+      </span>
+    </>
+  )
+
+  if (item.href) {
+    return (
+      <Link href={item.href} role="menuitem" onClick={() => onRead(item.id)} className={className}>
+        {content}
+      </Link>
+    )
+  }
+
+  return (
+    <button type="button" role="menuitem" onClick={() => onRead(item.id)} className={className}>
+      {content}
+    </button>
   )
 }
 

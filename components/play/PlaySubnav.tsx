@@ -11,7 +11,8 @@ const MODES = [
   { label: 'Battle Royale', href: '/play/battle-royale/lobby', account: true },
   { label: 'Duel', href: '/play/duel' },
   { label: 'Rooms', href: '/play/rooms', account: true },
-  { label: 'Daily', href: '/play/daily', account: true },
+  { label: 'Daily', href: '/play/daily' },
+  { label: 'Tournaments', href: '/play/tournaments' },
   { label: 'Free Play', href: '/play/free-play' },
 ]
 

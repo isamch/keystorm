@@ -269,7 +269,7 @@ export function DailySection() {
                 country="MA"
                 wpm={87}
                 accuracy={97.4}
-                percentile={6}
+                consistency={93}
                 streak={12}
                 grid={SHARE_GRID}
               />

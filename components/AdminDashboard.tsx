@@ -22,14 +22,19 @@ import {
   Flag,
   Keyboard,
   LayoutDashboard,
+  Loader2,
   Mail,
   Menu,
+  Pencil,
+  Plus,
   RotateCcw,
   Save,
   Search,
   ShieldCheck,
   SlidersHorizontal,
+  Trash2,
   Swords,
+  Trophy,
   UserPlus,
   UserRound,
   Users,
@@ -37,6 +42,7 @@ import {
 } from 'lucide-react'
 
 import { CosmicBackdrop } from '@/components/CosmicBackdrop'
+import { TournamentsPane } from '@/components/admin-tournaments'
 import { DiamondIcon, SparkIcon } from '@/components/economy/currency'
 import { DEMO_WALLET } from '@/lib/mock-data'
 import { Wordmark } from '@/components/TopBar'
@@ -52,7 +58,23 @@ import {
   logUserEvent,
   updateUser,
 } from '@/lib/admin-users'
+import {
+  closeAdminRoom,
+  deleteAdminText,
+  fetchAdminAudit,
+  fetchAdminRooms,
+  fetchAdminTexts,
+  fetchAdminUsers,
+  removeAdminUser,
+  resetArenaSeason,
+  saveAdminText,
+  setAdminUserRole,
+  setAdminUserStatus,
+  type AdminText,
+  type AdminTextInput,
+} from '@/lib/admin-api'
 import { ADMIN_NAV, SETTINGS_SECTIONS, adminTabFromPath, settingsSectionFromPath, type AdminTab, type SettingsSection } from '@/lib/admin-nav'
+import { isSupabaseConfigured } from '@/lib/supabase/config'
 import { BLOG_POSTS } from '@/lib/blog'
 import { fetchRunRewards, saveRunRewards } from '@/lib/rewards'
 import { type SessionUser, useSession } from '@/lib/session'
@@ -78,6 +100,7 @@ const TAB_ICONS: Record<AdminTab, typeof LayoutDashboard> = {
   settings: SlidersHorizontal,
   users: Users,
   rooms: DoorOpen,
+  tournaments: Trophy,
   content: BookOpen,
   audit: FileText,
   profile: UserRound,
@@ -118,6 +141,7 @@ export function AdminDashboard() {
   const [draft, setDraft] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
   const [logs, setLogs] = useState<AdminLog[]>([])
   const [users, setUsers] = useState<AdminUser[]>([])
   const [userLog, setUserLog] = useState<UserEvent[]>([])
@@ -163,12 +187,32 @@ export function AdminDashboard() {
     }
   }, [update])
 
-  useEffect(() => {
-    setLogs(loadAdminLog())
-    setUsers(loadUsers())
-    setUserLog(loadUserLog())
-    setRooms(loadRooms())
+  const refreshAdmin = useCallback(async () => {
+    if (!isSupabaseConfigured()) {
+      setLogs(loadAdminLog())
+      setUsers(loadUsers())
+      setUserLog(loadUserLog())
+      setRooms(loadRooms())
+      return
+    }
+
+    const [serverUsers, serverRooms, serverAudit] = await Promise.all([
+      fetchAdminUsers(),
+      fetchAdminRooms(),
+      fetchAdminAudit(40),
+    ])
+
+    if (serverUsers) setUsers(serverUsers)
+    if (serverRooms) setRooms(serverRooms)
+    if (serverAudit) {
+      setLogs(serverAudit.filter((event): event is AdminLog => !('action' in event)))
+      setUserLog(serverAudit.filter((event): event is UserEvent => 'action' in event))
+    }
   }, [])
+
+  useEffect(() => {
+    void refreshAdmin()
+  }, [refreshAdmin])
 
   useEffect(() => {
     if (!notice) return
@@ -180,30 +224,37 @@ export function AdminDashboard() {
   const sectionCopy = SETTINGS_SECTIONS.find((item) => item.id === settingsSection) ?? SETTINGS_SECTIONS[0]
 
   const save = async () => {
+    if (saving) return
     const errors = validate(form)
     if (errors.length) {
       setError(errors[0])
       setNotice(null)
       return
     }
-    const before = settings
-    update(form, false)
-    clearSettingsDraft()
-    setDraft(false)
-    setLogs(logAdminChange(before, form))
+
+    setSaving(true)
     setError(null)
+    const before = settings
 
+    // Commit on the server first; only then mirror locally and audit it.
     const settingsSync = await saveServerGameSettings(form)
-    const sync = await saveRunRewards(form.sparksPerRace, form.dailyDiamonds)
-
     if (!settingsSync.ok) {
-      setError(`Saved locally, but the server rejected the settings: ${settingsSync.error}`)
+      setSaving(false)
+      setError(`The server rejected the settings: ${settingsSync.error}`)
       setNotice(null)
       return
     }
 
+    update(form, true)
+    clearSettingsDraft()
+    setDraft(false)
+    setLogs(logAdminChange(before, form))
+
+    const sync = await saveRunRewards(form.sparksPerRace, form.dailyDiamonds)
+    setSaving(false)
+
     if (sync.error) {
-      setError(`Saved locally, but reward sync failed: ${sync.error}`)
+      setError(`Settings saved, but reward sync failed: ${sync.error}`)
       setNotice(null)
       return
     }
@@ -211,31 +262,37 @@ export function AdminDashboard() {
   }
 
   const resetAll = async () => {
-    reset(false)
-    clearSettingsDraft()
-    setDraft(false)
-    setFormState(DEFAULT_SETTINGS)
-    setLogs(logAdminChange(settings, DEFAULT_SETTINGS))
+    if (saving) return
+    setSaving(true)
     setError(null)
+    const before = settings
 
     const settingsSync = await saveServerGameSettings(DEFAULT_SETTINGS)
-    const sync = await saveRunRewards(DEFAULT_SETTINGS.sparksPerRace, DEFAULT_SETTINGS.dailyDiamonds)
-
     if (!settingsSync.ok) {
-      setError(`Defaults restored locally, but the server rejected them: ${settingsSync.error}`)
+      setSaving(false)
+      setError(`The server rejected the defaults: ${settingsSync.error}`)
       setNotice(null)
       return
     }
 
+    reset(true)
+    clearSettingsDraft()
+    setDraft(false)
+    setFormState(DEFAULT_SETTINGS)
+    setLogs(logAdminChange(before, DEFAULT_SETTINGS))
+
+    const sync = await saveRunRewards(DEFAULT_SETTINGS.sparksPerRace, DEFAULT_SETTINGS.dailyDiamonds)
+    setSaving(false)
+
     if (sync.error) {
-      setError(`Defaults restored locally, but reward sync failed: ${sync.error}`)
+      setError(`Defaults restored, but reward sync failed: ${sync.error}`)
       setNotice(null)
       return
     }
     setNotice(sync.saved ? 'Defaults restored. Rewards reset.' : 'Defaults restored.')
   }
 
-  const changeRole = (user: AdminUser, role: UserRole) => {
+  const changeRole = async (user: AdminUser, role: UserRole) => {
     if (user.role === 'owner' && role !== 'owner') {
       setNotice('The platform owner cannot be demoted here.')
       return
@@ -244,13 +301,33 @@ export function AdminDashboard() {
       setNotice('Ownership transfer is not available in this console.')
       return
     }
+    if (isSupabaseConfigured()) {
+      const result = await setAdminUserRole(user.id, role)
+      if (!result.ok) {
+        setNotice(result.error ?? 'Could not change the role.')
+        return
+      }
+      await refreshAdmin()
+      setNotice(`${user.handle} is now ${role}.`)
+      return
+    }
     setUsers(updateUser(user.id, { role }))
     setUserLog(logUserEvent({ actor: 'isam', target: user.handle, action: 'Role changed', detail: `${user.role} → ${role}` }))
     setNotice(`${user.handle} is now ${role}.`)
   }
 
-  const toggleStatus = (user: AdminUser) => {
+  const toggleStatus = async (user: AdminUser) => {
     const next: UserStatus = user.status === 'active' ? 'suspended' : 'active'
+    if (isSupabaseConfigured()) {
+      const result = await setAdminUserStatus(user.id, next)
+      if (!result.ok) {
+        setNotice(result.error ?? 'Could not change the status.')
+        return
+      }
+      await refreshAdmin()
+      setNotice(`${user.handle} is now ${next}.`)
+      return
+    }
     setUsers(updateUser(user.id, { status: next }))
     setUserLog(
       logUserEvent({
@@ -263,12 +340,22 @@ export function AdminDashboard() {
     setNotice(`${user.handle} is now ${next}.`)
   }
 
-  const removeUser = (user: AdminUser) => {
+  const removeUser = async (user: AdminUser) => {
     if (user.role === 'owner') {
       setNotice('The platform owner cannot be removed.')
       return
     }
-    if (!window.confirm(`Remove ${user.handle} from the mock user list?`)) return
+    if (!window.confirm(`Remove @${user.handle} permanently?`)) return
+    if (isSupabaseConfigured()) {
+      const result = await removeAdminUser(user.id)
+      if (!result.ok) {
+        setNotice(result.error ?? 'Could not remove the user.')
+        return
+      }
+      await refreshAdmin()
+      setNotice(`${user.handle} removed.`)
+      return
+    }
     setUsers(deleteUser(user.id))
     setUserLog(logUserEvent({ actor: 'isam', target: user.handle, action: 'Account removed', detail: 'mock' }))
     setNotice(`${user.handle} removed.`)
@@ -287,10 +374,20 @@ export function AdminDashboard() {
     setUsers(inviteUser(email, inviteRole))
     setUserLog(logUserEvent({ actor: 'isam', target: email, action: 'Invite sent', detail: inviteRole }))
     setInviteEmail('')
-    setNotice(`Invite queued for ${email}.`)
+    setNotice(`Invite for ${email} queued locally — email delivery needs the server admin key.`)
   }
 
-  const closeRoom = (room: Room) => {
+  const closeRoom = async (room: Room) => {
+    if (isSupabaseConfigured() && room.id) {
+      const result = await closeAdminRoom(room.id)
+      if (!result.ok) {
+        setNotice(result.error ?? 'Could not close the room.')
+        return
+      }
+      await refreshAdmin()
+      setNotice(`Room ${room.roomCode} closed.`)
+      return
+    }
     finishRoom(room.roomCode)
     setRooms(loadRooms())
     setNotice(`Room ${room.roomCode} closed.`)
@@ -318,7 +415,7 @@ export function AdminDashboard() {
     liveRooms: rooms.filter((room) => room.status === 'live').length,
   }
 
-  const activity = [...logs, ...userLog].sort((a, b) => b.at - a.at).slice(0, 8)
+  const activity = [...logs, ...userLog].sort((a, b) => b.at - a.at).slice(0, 40)
 
   return (
     <div className="relative flex h-screen flex-col text-fg">
@@ -489,16 +586,18 @@ export function AdminDashboard() {
                     <button
                       type="button"
                       onClick={resetAll}
-                      className="inline-flex h-10 items-center gap-2 rounded-lg border border-line px-3 text-sm font-semibold text-mute transition-colors hover:text-fg"
+                      disabled={saving}
+                      className="inline-flex h-10 items-center gap-2 rounded-lg border border-line px-3 text-sm font-semibold text-mute transition-colors hover:text-fg disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <RotateCcw className="h-4 w-4" /> Reset
                     </button>
                     <button
                       type="button"
                       onClick={save}
-                      className="inline-flex h-10 items-center gap-2 rounded-lg bg-warm px-4 text-sm font-bold text-warm-ink transition-transform hover:-translate-y-0.5"
+                      disabled={saving}
+                      className="inline-flex h-10 items-center gap-2 rounded-lg bg-warm px-4 text-sm font-bold text-warm-ink transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-40"
                     >
-                      <Save className="h-4 w-4" /> Save changes
+                      <Save className="h-4 w-4" /> {saving ? 'Saving…' : 'Save changes'}
                     </button>
                   </div>
                 )}
@@ -538,6 +637,7 @@ export function AdminDashboard() {
                 />
               )}
               {tab === 'rooms' && <RoomsPane rooms={rooms} closeRoom={closeRoom} settings={settings} />}
+              {tab === 'tournaments' && <TournamentsPane />}
               {tab === 'content' && <ContentPane form={form} setForm={setForm} />}
               {tab === 'audit' && <AuditPane activity={activity} />}
               {tab === 'profile' && <ProfilePane profile={profile} />}
@@ -710,7 +810,7 @@ function SettingsPane({
           <Section title="Battle Royale" note="Elimination arena defaults">
             <NumberField label="Total players" value={form.brDefaultPlayers} min={2} max={100} onChange={(v) => setForm({ ...form, brDefaultPlayers: v })} hint="Default: 5 players." />
             <NumberField label="Rounds" value={form.brRounds} min={1} max={10} onChange={(v) => setForm({ ...form, brRounds: v })} hint="Default 3 rounds: 5 → 3 → 2 → 1." />
-            <NumberField label="Round seconds" value={form.brRoundSeconds} min={10} max={120} onChange={(v) => setForm({ ...form, brRoundSeconds: v })} />
+            <NumberField label="Round seconds" value={form.brRoundSeconds} min={15} max={120} onChange={(v) => setForm({ ...form, brRoundSeconds: v })} hint="Minimum 15 seconds." />
             <div className="grid grid-cols-2 gap-3">
               <NumberField label="Min players" value={form.brMinPlayers} min={2} max={100} onChange={(v) => setForm({ ...form, brMinPlayers: v })} />
               <NumberField label="Max players" value={form.brMaxPlayers} min={2} max={100} onChange={(v) => setForm({ ...form, brMaxPlayers: v })} />
@@ -785,9 +885,10 @@ function SettingsPane({
                   ['rooms', 'Custom rooms'],
                   ['store', 'Store'],
                   ['ranked', 'Ranked BR'],
-                  ['duel', 'Casual duel'],
+                  ['duel', 'Duel'],
                   ['daily', 'Daily Gauntlet'],
                   ['practice', 'Free play'],
+                  ['tournaments', 'Tournaments'],
                   ['blog', 'Blog'],
                 ] as const
               ).map(([key, label]) => (
@@ -799,6 +900,11 @@ function SettingsPane({
                 />
               ))}
             </div>
+            <p className="mt-3 text-xs leading-relaxed text-mute">
+              Arena, rooms, duel, daily, free play, blog, and store flags are enforced for visitors.
+              Ranked BR is reserved for a future mode and does not change live routes yet.
+            </p>
+            <SeasonReset />
           </Section>
         )}
       </div>
@@ -986,7 +1092,7 @@ function RoomsPane({ rooms, closeRoom, settings }: { rooms: Room[]; closeRoom: (
   return (
     <div className="mt-6 space-y-5">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Metric icon={DoorOpen} label="Total rooms" value={String(rooms.length)} note="On this device" tone="cold" />
+        <Metric icon={DoorOpen} label="Total rooms" value={String(rooms.length)} note="All rooms" tone="cold" />
         <Metric icon={CircleDot} label="Live" value={String(rooms.filter((r) => r.status === 'live').length)} note="In progress" tone="ok" />
         <Metric icon={Users} label="Capacity" value={`${settings.roomMinPlayers}–${settings.roomMaxPlayers}`} note="Players per room" tone="warm" />
         <Metric icon={ShieldCheck} label="Private codes" value={`${settings.roomCodeLength} chars`} note="Host-only" tone="warm" />
@@ -1025,50 +1131,473 @@ function RoomsPane({ rooms, closeRoom, settings }: { rooms: Room[]; closeRoom: (
   )
 }
 
-function ContentPane({ form, setForm }: { form: GameSettings; setForm: (settings: GameSettings) => void }) {
-  return (
-    <div className="mt-6 grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
-      <div className="rounded-xl border border-line bg-panel/70 p-5">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-bold">Blog & field notes</h2>
-            <p className="mt-0.5 text-xs text-mute">Statically generated articles with per-slug SEO metadata.</p>
-          </div>
-          <Link href="/blog" className="inline-flex h-9 items-center gap-2 rounded-lg border border-line px-3 text-xs font-semibold text-mute hover:text-fg">
-            Open blog <ArrowUpRight className="h-3.5 w-3.5" />
-          </Link>
-        </div>
-        <div className="mt-4 divide-y divide-line">
-          {BLOG_POSTS.map((post) => (
-            <div key={post.slug} className="flex items-center gap-3 py-3">
-              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-raise text-warm">
-                <FileText className="h-4 w-4" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold">{post.title}</p>
-                <p className="text-xs text-mute">{post.category} · {post.readingTime} min read · /blog/{post.slug}</p>
-              </div>
-              <span className="rounded-full border border-ok/20 bg-ok/[0.06] px-2 py-1 text-[10px] font-semibold text-ok">Published</span>
-            </div>
-          ))}
-        </div>
-      </div>
+const TEXT_LANGS: { value: string; label: string }[] = [
+  { value: 'en', label: 'English' },
+  { value: 'ar', label: 'Arabic' },
+  { value: 'fr', label: 'French' },
+  { value: 'es', label: 'Spanish' },
+  { value: 'arabizi', label: 'Arabizi' },
+  { value: 'zgh', label: 'Tamazight' },
+]
 
-      <div className="space-y-4">
-        <Section title="Publishing" note="Visibility controls">
-          <Toggle label="Blog enabled" checked={form.flags.blog} onChange={(v) => setForm({ ...form, flags: { ...form.flags, blog: v }, blogEnabled: v })} />
-          <p className="text-xs leading-relaxed text-mute">
-            Content flag saved in local settings. Blog routes are statically generated in this prototype, so
-            server-side publishing is not wired yet.
-          </p>
-        </Section>
-        <Panel title="SEO checklist" note="Built in">
-          <ul className="space-y-2 text-xs text-mute">
-            {['Unique title and meta description', 'Canonical URL per slug', 'Article + Blog JSON-LD', 'Sitemap and robots.txt', 'Open Graph and Twitter cards'].map((item) => (
-              <li key={item} className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-ok" /> {item}</li>
+const TEXT_CATEGORIES = ['common', 'prose', 'code', 'science', 'history', 'quotes'] as const
+const TEXT_STATUSES = ['draft', 'review', 'published'] as const
+
+function blankText(): AdminTextInput {
+  return {
+    id: null,
+    slug: '',
+    lang: 'en',
+    dir: 'ltr',
+    title: '',
+    category: 'common',
+    difficulty: 2,
+    content: '',
+    status: 'draft',
+    tags: [],
+    summary: null,
+    author: null,
+    license: 'original',
+    sourceName: null,
+    sourceUrl: null,
+  }
+}
+
+function textDraft(row: AdminText): AdminTextInput {
+  return {
+    id: row.id,
+    slug: row.slug,
+    lang: row.lang,
+    dir: row.dir,
+    title: row.title,
+    category: row.category,
+    difficulty: row.difficulty,
+    content: row.content,
+    status: row.status,
+    tags: row.tags,
+    summary: row.summary,
+    author: row.author,
+    license: row.license,
+    sourceName: row.sourceName,
+    sourceUrl: row.sourceUrl,
+  }
+}
+
+function ContentPane({ form, setForm }: { form: GameSettings; setForm: (settings: GameSettings) => void }) {
+  const [rows, setRows] = useState<AdminText[]>([])
+  const [total, setTotal] = useState(0)
+  const [search, setSearch] = useState('')
+  const [status, setStatus] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [draft, setDraft] = useState<AdminTextInput | null>(null)
+  const [tagText, setTagText] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    const result = await fetchAdminTexts(search, status)
+    setLoading(false)
+    if (!result) {
+      setError('Could not load the text corpus. Is the admin migration applied?')
+      return
+    }
+    setRows(result.rows)
+    setTotal(result.total)
+  }, [search, status])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => void load(), 250)
+    return () => window.clearTimeout(timer)
+  }, [load])
+
+  const startNew = () => {
+    setDraft(blankText())
+    setTagText('')
+    setError(null)
+    setNotice(null)
+  }
+
+  const startEdit = (row: AdminText) => {
+    setDraft(textDraft(row))
+    setTagText(row.tags.join(', '))
+    setError(null)
+    setNotice(null)
+  }
+
+  const patch = (values: Partial<AdminTextInput>) => {
+    setDraft((current) => (current ? { ...current, ...values } : current))
+  }
+
+  const save = async () => {
+    if (!draft) return
+    setSaving(true)
+    setError(null)
+    setNotice(null)
+    const tags = tagText
+      .split(',')
+      .map((tag) => tag.trim())
+      .filter(Boolean)
+    const result = await saveAdminText({ ...draft, tags })
+    setSaving(false)
+    if (!result.ok) {
+      setError(result.error)
+      return
+    }
+    setDraft(null)
+    setTagText('')
+    setNotice(draft.id ? 'Text updated.' : 'Text created.')
+    await load()
+  }
+
+  const remove = async (row: AdminText) => {
+    if (!window.confirm(`Delete “${row.title}”? This cannot be undone.`)) return
+    setError(null)
+    setNotice(null)
+    const result = await deleteAdminText(row.id)
+    if (!result.ok) {
+      setError(result.error)
+      return
+    }
+    setNotice('Text deleted.')
+    await load()
+  }
+
+  const field =
+    'mt-1 w-full rounded-lg border border-line bg-ink/60 px-3 py-2 text-sm text-fg outline-none focus:border-warm/60'
+
+  return (
+    <div className="mt-6 space-y-5">
+      <section className="overflow-hidden rounded-xl border border-line bg-panel/70">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line p-5">
+          <div>
+            <h2 className="text-lg font-bold">Text corpus</h2>
+            <p className="mt-0.5 text-xs text-mute">
+              {total} texts · owner-reviewed content used by every game mode.
+            </p>
+          </div>
+          {!draft && (
+            <button
+              type="button"
+              onClick={startNew}
+              className="inline-flex h-9 items-center gap-2 rounded-lg bg-warm px-3 text-xs font-bold text-warm-ink"
+            >
+              <Plus className="h-3.5 w-3.5" /> New text
+            </button>
+          )}
+        </div>
+
+        {draft ? (
+          <div className="p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="text-sm font-bold">{draft.id ? 'Edit text' : 'New text'}</h3>
+              <button
+                type="button"
+                onClick={() => setDraft(null)}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-mute hover:text-fg"
+              >
+                <X className="h-3.5 w-3.5" /> Cancel
+              </button>
+            </div>
+
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <label className="text-xs font-semibold text-dim">
+                Title
+                <input
+                  value={draft.title}
+                  onChange={(event) => patch({ title: event.target.value })}
+                  maxLength={120}
+                  className={field}
+                />
+              </label>
+              <label className="text-xs font-semibold text-dim">
+                Slug
+                <input
+                  value={draft.slug}
+                  onChange={(event) => patch({ slug: event.target.value })}
+                  placeholder="lowercase-words"
+                  className={field}
+                />
+              </label>
+              <label className="text-xs font-semibold text-dim">
+                Language
+                <select
+                  value={draft.lang}
+                  onChange={(event) => {
+                    const lang = event.target.value
+                    patch({ lang, dir: lang === 'ar' ? 'rtl' : draft.dir })
+                  }}
+                  className={field}
+                >
+                  {TEXT_LANGS.map((lang) => (
+                    <option key={lang.value} value={lang.value}>
+                      {lang.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-xs font-semibold text-dim">
+                Direction
+                <select
+                  value={draft.dir}
+                  onChange={(event) => patch({ dir: event.target.value as 'ltr' | 'rtl' })}
+                  className={field}
+                >
+                  <option value="ltr">LTR</option>
+                  <option value="rtl">RTL</option>
+                </select>
+              </label>
+              <label className="text-xs font-semibold text-dim">
+                Category
+                <select
+                  value={draft.category}
+                  onChange={(event) => patch({ category: event.target.value })}
+                  className={field}
+                >
+                  {TEXT_CATEGORIES.map((category) => (
+                    <option key={category} value={category}>
+                      {category}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-xs font-semibold text-dim">
+                Difficulty
+                <select
+                  value={draft.difficulty}
+                  onChange={(event) => patch({ difficulty: Number(event.target.value) })}
+                  className={field}
+                >
+                  {[1, 2, 3, 4, 5].map((level) => (
+                    <option key={level} value={level}>
+                      {level}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-xs font-semibold text-dim">
+                Status
+                <select
+                  value={draft.status}
+                  onChange={(event) => patch({ status: event.target.value as AdminTextInput['status'] })}
+                  className={field}
+                >
+                  {TEXT_STATUSES.map((value) => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-xs font-semibold text-dim">
+                Tags
+                <input
+                  value={tagText}
+                  onChange={(event) => setTagText(event.target.value)}
+                  placeholder="drill, home row"
+                  className={field}
+                />
+              </label>
+              <label className="text-xs font-semibold text-dim sm:col-span-2">
+                Content
+                <textarea
+                  value={draft.content}
+                  onChange={(event) => patch({ content: event.target.value })}
+                  rows={7}
+                  maxLength={5000}
+                  className={`${field} min-h-36 resize-y font-mono text-xs leading-relaxed`}
+                />
+                <span className="mt-1 block text-right text-[10px] text-mute">{draft.content.length}/5000</span>
+              </label>
+              <label className="text-xs font-semibold text-dim sm:col-span-2">
+                Summary
+                <textarea
+                  value={draft.summary ?? ''}
+                  onChange={(event) => patch({ summary: event.target.value || null })}
+                  rows={2}
+                  maxLength={500}
+                  className={`${field} resize-y`}
+                />
+              </label>
+              <label className="text-xs font-semibold text-dim">
+                Author
+                <input
+                  value={draft.author ?? ''}
+                  onChange={(event) => patch({ author: event.target.value || null })}
+                  maxLength={120}
+                  className={field}
+                />
+              </label>
+              <label className="text-xs font-semibold text-dim">
+                License
+                <input
+                  value={draft.license}
+                  onChange={(event) => patch({ license: event.target.value })}
+                  maxLength={60}
+                  className={field}
+                />
+              </label>
+              <label className="text-xs font-semibold text-dim">
+                Source name
+                <input
+                  value={draft.sourceName ?? ''}
+                  onChange={(event) => patch({ sourceName: event.target.value || null })}
+                  className={field}
+                />
+              </label>
+              <label className="text-xs font-semibold text-dim">
+                Source URL
+                <input
+                  value={draft.sourceUrl ?? ''}
+                  onChange={(event) => patch({ sourceUrl: event.target.value || null })}
+                  placeholder="https://"
+                  className={field}
+                />
+              </label>
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void save()}
+                disabled={saving}
+                className="inline-flex h-9 items-center gap-2 rounded-lg bg-warm px-3 text-xs font-bold text-warm-ink disabled:opacity-60"
+              >
+                {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                {draft.id ? 'Save changes' : 'Create text'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDraft(null)}
+                className="inline-flex h-9 items-center rounded-lg border border-line px-3 text-xs font-semibold text-mute hover:text-fg"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-wrap gap-2 border-b border-line px-5 py-3">
+              <div className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-mute" />
+                <input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search title, slug, or content"
+                  className="h-9 w-full rounded-lg border border-line bg-ink/60 pl-8 pr-3 text-sm outline-none focus:border-warm/60"
+                />
+              </div>
+              <select
+                value={status}
+                onChange={(event) => setStatus(event.target.value)}
+                className="h-9 rounded-lg border border-line bg-ink/60 px-3 text-sm outline-none focus:border-warm/60"
+              >
+                <option value="">All statuses</option>
+                {TEXT_STATUSES.map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="divide-y divide-line/60">
+              {loading && rows.length === 0 ? (
+                <div className="flex items-center justify-center gap-2 px-5 py-10 text-xs text-mute">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Loading texts…
+                </div>
+              ) : rows.length === 0 ? (
+                <p className="px-5 py-10 text-center text-xs text-mute">No texts match that filter.</p>
+              ) : (
+                rows.map((row) => (
+                  <div key={row.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold">{row.title}</p>
+                      <p className="truncate text-[11px] text-mute">
+                        /{row.slug} · {row.lang} · {row.category} · {row.chars} chars
+                        {row.dailyUses > 0 && ` · ${row.dailyUses} daily uses`}
+                      </p>
+                    </div>
+                    <span
+                      className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                        row.status === 'published'
+                          ? 'border-ok/30 bg-ok/[0.08] text-ok'
+                          : row.status === 'review'
+                            ? 'border-warm/30 bg-warm/[0.08] text-warm'
+                            : 'border-line text-mute'
+                      }`}
+                    >
+                      {row.status}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => startEdit(row)}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-xs font-semibold text-dim hover:text-fg"
+                    >
+                      <Pencil className="h-3.5 w-3.5" /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void remove(row)}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-xs font-semibold text-mute hover:border-err/40 hover:text-err"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Delete
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </>
+        )}
+
+        {notice && <p className="border-t border-line px-5 py-2 text-xs font-semibold text-ok">{notice}</p>}
+        {error && <p className="border-t border-line px-5 py-2 text-xs font-semibold text-err">{error}</p>}
+      </section>
+
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="rounded-xl border border-line bg-panel/70 p-5">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-bold">Blog & field notes</h2>
+              <p className="mt-0.5 text-xs text-mute">Statically generated articles with per-slug SEO metadata.</p>
+            </div>
+            <Link href="/blog" className="inline-flex h-9 items-center gap-2 rounded-lg border border-line px-3 text-xs font-semibold text-mute hover:text-fg">
+              Open blog <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+          <div className="mt-4 divide-y divide-line">
+            {BLOG_POSTS.map((post) => (
+              <div key={post.slug} className="flex items-center gap-3 py-3">
+                <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-raise text-warm">
+                  <FileText className="h-4 w-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold">{post.title}</p>
+                  <p className="text-xs text-mute">{post.category} · {post.readingTime} min read · /blog/{post.slug}</p>
+                </div>
+                <span className="rounded-full border border-ok/20 bg-ok/[0.06] px-2 py-1 text-[10px] font-semibold text-ok">Published</span>
+              </div>
             ))}
-          </ul>
-        </Panel>
+          </div>
+        </div>
+
+        <div className="space-y-4">
+          <Section title="Publishing" note="Visibility controls">
+            <Toggle label="Blog enabled" checked={form.flags.blog} onChange={(v) => setForm({ ...form, flags: { ...form.flags, blog: v }, blogEnabled: v })} />
+            <p className="text-xs leading-relaxed text-mute">
+              Blog routes are statically generated, so this flag controls navigation while the text corpus is fully
+              server-backed.
+            </p>
+          </Section>
+          <Panel title="SEO checklist" note="Built in">
+            <ul className="space-y-2 text-xs text-mute">
+              {['Unique title and meta description', 'Canonical URL per slug', 'Article + Blog JSON-LD', 'Sitemap and robots.txt', 'Open Graph and Twitter cards'].map((item) => (
+                <li key={item} className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-ok" /> {item}</li>
+              ))}
+            </ul>
+          </Panel>
+        </div>
       </div>
     </div>
   )
@@ -1188,7 +1717,7 @@ function AuditPane({ activity }: { activity: (AdminLog | UserEvent)[] }) {
     <div className="mt-6 overflow-hidden rounded-xl border border-line bg-panel/70">
       <div className="border-b border-line px-5 py-4">
         <h2 className="text-lg font-bold">Audit log</h2>
-        <p className="mt-0.5 text-xs text-mute">Latest 40 actions on this device.</p>
+        <p className="mt-0.5 text-xs text-mute">Latest 40 admin actions.</p>
       </div>
       {activity.length === 0 ? (
         <p className="px-5 py-8 text-sm text-mute">No activity yet.</p>
@@ -1291,6 +1820,59 @@ function QuickAction({ icon: Icon, label, onClick }: { icon: typeof Users; label
   )
 }
 
+function SeasonReset() {
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const reset = async () => {
+    if (
+      !window.confirm(
+        'End the current arena season, snapshot every RP, and reset all players to 0? This cannot be undone.',
+      )
+    ) {
+      return
+    }
+    setBusy(true)
+    setError(null)
+    setResult(null)
+    const next = await resetArenaSeason()
+    setBusy(false)
+    if (!next.ok) {
+      setError(next.error ?? 'Could not reset the season.')
+      return
+    }
+    setResult(
+      `Season ${next.season ?? '—'} started. ${next.snapshotCount} players snapshotted, ${next.payoutCount} paid (${next.payoutSparks} sparks, ${next.payoutDiamonds} diamonds), RP reset.`,
+    )
+  }
+
+  return (
+    <div className="mt-5 rounded-xl border border-line bg-panel/60 p-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-sm font-semibold">Arena season</p>
+          <p className="mt-1 text-xs leading-relaxed text-mute">
+            Snapshot current RP to the season archive, reset every player to 0, and start the next
+            season. This cannot be undone.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={reset}
+          disabled={busy}
+          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg border border-err/40 bg-err/10 px-3 text-sm font-semibold text-err transition-colors hover:bg-err/20 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <RotateCcw className="h-4 w-4" />
+          {busy ? 'Resetting…' : 'Reset season'}
+        </button>
+      </div>
+      {error && <p className="mt-3 text-xs text-err">{error}</p>}
+      {result && <p className="mt-3 text-xs text-ok">{result}</p>}
+    </div>
+  )
+}
+
 function Section({ title, note, children, className = '' }: { title: string; note: string; children: React.ReactNode; className?: string }) {
   return (
     <section className={`rounded-xl border border-line bg-panel/70 p-5 ${className}`}>
@@ -1372,7 +1954,7 @@ function validate(settings: GameSettings): string[] {
   if (settings.brDefaultPlayers < settings.brMinPlayers || settings.brDefaultPlayers > settings.brMaxPlayers) errors.push('BR default players must sit inside the min/max range.')
   if (settings.brMinPlayers < 2 || settings.brMaxPlayers > 100 || settings.brMinPlayers > settings.brMaxPlayers) errors.push('BR min/max must be valid (2–100).')
   if (settings.brRounds < 1 || settings.brRounds > 10) errors.push('BR rounds must be 1–10.')
-  if (settings.brRoundSeconds < 10 || settings.brRoundSeconds > 120) errors.push('BR round seconds must be 10–120.')
+  if (settings.brRoundSeconds < 15 || settings.brRoundSeconds > 120) errors.push('BR round seconds must be 15–120.')
   if (settings.duelDefaultSeconds < 30 || settings.duelDefaultSeconds > 120) errors.push('Duel seconds must be 30–120.')
   if (settings.dailyAttempts < 1 || settings.dailyAttempts > 5) errors.push('Daily attempts must be 1–5.')
   if (settings.roomMinPlayers < 2 || settings.roomMaxPlayers > 8 || settings.roomMinPlayers > settings.roomMaxPlayers) errors.push('Room players must be valid (2–8).')

@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import {
   ArrowRight,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react'
 
 import { AppFrame } from '@/components/AppFrame'
+import { useArenaSeason } from '@/lib/arena'
 import { useGameSettings } from '@/lib/game'
 import { useSession } from '@/lib/session'
 
@@ -30,24 +32,28 @@ type Mode = {
   meta: string[]
   accent: 'warm' | 'cold'
   locked?: boolean
+  flag?: 'duel' | 'rooms' | 'daily' | 'practice'
+  disabled?: boolean
 }
 
 export function PlayHub() {
   const { settings } = useGameSettings()
   const { session } = useSession()
+  const season = useArenaSeason()
   const signedIn = Boolean(session)
 
   const modes: Mode[] = [
     {
       href: '/play/duel',
       icon: Swords,
-      eyebrow: 'Casual 1v1',
+      eyebrow: 'Ranked 1v1',
       title: 'Duel',
-      body: 'The same text, two players, one finish line. A fast race with no rating on the line.',
+      body: 'Same text, two players, one finish line. Queue ranked for rating or play a casual race with no stakes.',
       image: '/modes/duel.svg',
-      badge: 'Unranked',
-      meta: [`${settings.duelDefaultSeconds}s default`, 'First to finish'],
+      badge: 'Ranked · Casual',
+      meta: [`${settings.duelDefaultSeconds}s default`, 'Live matchmaking'],
       accent: 'warm',
+      flag: 'duel',
     },
     {
       href: signedIn ? '/play/rooms' : `/login?next=${encodeURIComponent('/play/rooms')}`,
@@ -60,18 +66,20 @@ export function PlayHub() {
       meta: [`${settings.roomMinPlayers}–${settings.roomMaxPlayers} players`, `${settings.roomRounds} rounds`],
       accent: 'cold',
       locked: !signedIn,
+      flag: 'rooms',
     },
     {
-      href: signedIn ? '/play/daily' : `/login?next=${encodeURIComponent('/play/daily')}`,
+      href: '/play/daily',
       icon: CalendarDays,
       eyebrow: 'Daily gauntlet',
       title: 'Daily',
       body: 'One text for everyone. Three attempts, a streak to protect, and a card worth sharing.',
       image: '/modes/daily.svg',
-      badge: signedIn ? 'Today' : 'Account required',
+      badge: signedIn ? 'Today' : 'Guest play',
       meta: [`${settings.dailyAttempts} attempts`, 'Same text for all'],
       accent: 'warm',
-      locked: !signedIn,
+      locked: false,
+      flag: 'daily',
     },
     {
       href: '/play/free-play',
@@ -83,8 +91,20 @@ export function PlayHub() {
       badge: 'Guest ok',
       meta: [`${settings.practiceDefaultSeconds}s default`, 'Custom text'],
       accent: 'cold',
+      flag: 'practice',
     },
   ]
+
+  const [disabledMode, setDisabledMode] = useState<string | null>(null)
+  useEffect(() => {
+    setDisabledMode(new URLSearchParams(window.location.search).get('disabled'))
+  }, [])
+
+  const arenaEnabled = settings.flags.arena !== false
+  const modeCards = modes.map((mode) => ({
+    ...mode,
+    disabled: mode.flag ? settings.flags[mode.flag] === false : false,
+  }))
 
   return (
     <AppFrame active="play">
@@ -94,7 +114,7 @@ export function PlayHub() {
             <div className="max-w-2xl">
               <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-warm">
                 <span className="h-1.5 w-1.5 rounded-full bg-ok shadow-[0_0_10px_var(--color-ok)]" />
-                Arena hub · Season 01
+                Arena hub · Season {String(season.number).padStart(2, '0')}
               </p>
               <h1 className="mt-2 text-4xl font-black tracking-tight sm:text-6xl">Play</h1>
               <p className="mt-3 text-sm leading-relaxed text-mute sm:text-base">
@@ -105,20 +125,35 @@ export function PlayHub() {
           </div>
 
           <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-mute">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-ok">
-              <span className="h-1.5 w-1.5 rounded-full bg-ok" />
-              Arena open
+            <span
+              className={`inline-flex items-center gap-1.5 font-semibold ${
+                arenaEnabled ? 'text-ok' : 'text-mute'
+              }`}
+            >
+              <span className={`h-1.5 w-1.5 rounded-full ${arenaEnabled ? 'bg-ok' : 'bg-line'}`} />
+              {arenaEnabled ? 'Arena open' : 'Arena offline'}
             </span>
-            <span>
-              Battle Royale · {settings.brDefaultPlayers} players · {settings.brRounds} rounds
-            </span>
-            <span>
-              Rooms · {settings.roomMinPlayers}–{settings.roomMaxPlayers} players
-            </span>
-            <span>Daily resets at midnight</span>
+            {arenaEnabled && (
+              <span>
+                Battle Royale · {settings.brDefaultPlayers} players · {settings.brRounds} rounds
+              </span>
+            )}
+            {settings.flags.rooms !== false && (
+              <span>
+                Rooms · {settings.roomMinPlayers}–{settings.roomMaxPlayers} players
+              </span>
+            )}
+            {settings.flags.daily !== false && <span>Daily resets at midnight</span>}
           </div>
 
-          <section className="mt-8" aria-labelledby="featured-heading">
+          {disabledMode && (
+            <p className="mt-5 rounded-lg border border-warm/30 bg-warm/[0.06] px-3 py-2 text-sm text-warm">
+              That mode is temporarily disabled. Try another one.
+            </p>
+          )}
+
+          {arenaEnabled && (
+            <section className="mt-8" aria-labelledby="featured-heading">
             <div className="mb-3 flex items-end justify-between gap-4">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-mute">Featured arena</p>
@@ -171,6 +206,35 @@ export function PlayHub() {
               </div>
             </article>
           </section>
+          )}
+
+          {settings.flags.tournaments !== false && (
+            <section className="mt-8" aria-labelledby="tournaments-heading">
+              <Link
+                href={signedIn ? '/play/tournaments' : `/login?next=${encodeURIComponent('/play/tournaments')}`}
+                className={`group flex flex-col gap-4 rounded-2xl border border-line bg-panel/70 p-5 transition-colors hover:border-warm/40 sm:flex-row sm:items-center sm:justify-between sm:p-6 ${focusRing}`}
+              >
+                <div className="flex items-start gap-4">
+                  <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-warm/10 text-warm">
+                    <Trophy className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-warm">Tournament board</p>
+                    <h2 id="tournaments-heading" className="mt-1 text-xl font-bold tracking-tight">
+                      One text. One run. A live prize pool.
+                    </h2>
+                    <p className="mt-1 max-w-xl text-sm text-mute">
+                      Join a scheduled tournament before the window closes, post your best run, and let the top three split the pool.
+                    </p>
+                  </div>
+                </div>
+                <span className="inline-flex h-10 shrink-0 items-center gap-2 self-start rounded-lg border border-line bg-raise px-4 text-sm font-bold text-fg transition-colors group-hover:border-warm/50 group-hover:bg-warm group-hover:text-warm-ink sm:self-auto">
+                  {signedIn ? 'View tournaments' : 'Log in to compete'}
+                  <ArrowRight className="h-4 w-4" />
+                </span>
+              </Link>
+            </section>
+          )}
 
           <section className="mt-9" aria-labelledby="modes-heading">
             <div className="mb-3 flex items-end justify-between gap-4">
@@ -184,9 +248,16 @@ export function PlayHub() {
             </div>
 
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-              {modes.map((mode) => (
-                <ModeCard key={mode.href} mode={mode} />
-              ))}
+              {modeCards
+                .filter((mode) => !mode.disabled)
+                .map((mode) => (
+                  <ModeCard key={mode.href} mode={mode} />
+                ))}
+              {modeCards.every((mode) => mode.disabled) && (
+                <p className="rounded-xl border border-line bg-panel/60 p-5 text-sm text-mute md:col-span-2 lg:col-span-4">
+                  Every mode is temporarily disabled while we tune the arena.
+                </p>
+              )}
             </div>
           </section>
 

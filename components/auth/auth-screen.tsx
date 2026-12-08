@@ -73,14 +73,18 @@ export function AuthScreen({ mode, next }: { mode: AuthMode; next?: string }) {
     }
   }
 
-  const switchMode = (next: AuthMode) => {
-    if (next === activeMode) return
-    setActiveMode(next)
+  const switchMode = (nextMode: AuthMode) => {
+    if (nextMode === activeMode) return
+    setActiveMode(nextMode)
     setStep('form')
     setVerification('')
     setError(null)
     const suffix = next ? `?next=${encodeURIComponent(next)}` : ''
-    window.history.replaceState(null, '', `${next === 'register' ? '/register' : '/login'}${suffix}`)
+    window.history.replaceState(
+      null,
+      '',
+      `${nextMode === 'register' ? '/register' : '/login'}${suffix}`,
+    )
   }
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
