@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
@@ -14,11 +14,13 @@ import {
   CheckCircle2,
   ChevronRight,
   CircleDot,
+  Copy,
   Crown,
   Coins,
   DoorOpen,
   ExternalLink,
   FileText,
+  Files,
   Flag,
   Keyboard,
   LayoutDashboard,
@@ -27,6 +29,7 @@ import {
   Menu,
   Pencil,
   Plus,
+  RefreshCw,
   RotateCcw,
   Save,
   Search,
@@ -42,7 +45,9 @@ import {
 } from 'lucide-react'
 
 import { CosmicBackdrop } from '@/components/CosmicBackdrop'
+import { AdminPagination, useAdminPagination } from '@/components/admin-controls'
 import { TournamentsPane } from '@/components/admin-tournaments'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { DiamondIcon, SparkIcon } from '@/components/economy/currency'
 import { DEMO_WALLET } from '@/lib/mock-data'
 import { Wordmark } from '@/components/TopBar'
@@ -73,7 +78,16 @@ import {
   type AdminText,
   type AdminTextInput,
 } from '@/lib/admin-api'
-import { ADMIN_NAV, SETTINGS_SECTIONS, adminTabFromPath, settingsSectionFromPath, type AdminTab, type SettingsSection } from '@/lib/admin-nav'
+import {
+  ADMIN_CONTENT_SECTIONS,
+  ADMIN_NAV,
+  SETTINGS_SECTIONS,
+  adminTabFromPath,
+  contentSectionFromPath,
+  settingsSectionFromPath,
+  type AdminTab,
+  type SettingsSection,
+} from '@/lib/admin-nav'
 import { isSupabaseConfigured } from '@/lib/supabase/config'
 import { BLOG_POSTS } from '@/lib/blog'
 import { fetchRunRewards, saveRunRewards } from '@/lib/rewards'
@@ -136,6 +150,7 @@ export function AdminDashboard() {
   const { settings, update, reset } = useGameSettings()
   const tab = adminTabFromPath(pathname)
   const settingsSection = settingsSectionFromPath(pathname)
+  const contentSection = contentSectionFromPath(pathname)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [form, setFormState] = useState<GameSettings>(settings)
   const [draft, setDraft] = useState(false)
@@ -151,6 +166,7 @@ export function AdminDashboard() {
   const [statusFilter, setStatusFilter] = useState<'all' | UserStatus>('all')
   const [inviteEmail, setInviteEmail] = useState('')
   const [inviteRole, setInviteRole] = useState<UserRole>('player')
+  const [refreshing, setRefreshing] = useState(false)
 
   const setForm = useCallback((next: GameSettings) => {
     setFormState(next)
@@ -199,7 +215,7 @@ export function AdminDashboard() {
     const [serverUsers, serverRooms, serverAudit] = await Promise.all([
       fetchAdminUsers(),
       fetchAdminRooms(),
-      fetchAdminAudit(40),
+      fetchAdminAudit(100),
     ])
 
     if (serverUsers) setUsers(serverUsers)
@@ -214,6 +230,30 @@ export function AdminDashboard() {
     void refreshAdmin()
   }, [refreshAdmin])
 
+  const refreshNow = useCallback(async () => {
+    if (refreshing) return
+    setRefreshing(true)
+    try {
+      await refreshAdmin()
+    } finally {
+      setRefreshing(false)
+    }
+  }, [refreshAdmin, refreshing])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      if (event.key !== '/' || target?.closest('input, textarea, select, [contenteditable]')) return
+      const search = document.querySelector<HTMLInputElement>('[data-admin-search]')
+      if (!search) return
+      event.preventDefault()
+      search.focus()
+      search.select()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   useEffect(() => {
     if (!notice) return
     const id = window.setTimeout(() => setNotice(null), 3200)
@@ -222,6 +262,8 @@ export function AdminDashboard() {
 
   const copy = ADMIN_NAV.find((item) => item.id === tab) ?? ADMIN_NAV[0]
   const sectionCopy = SETTINGS_SECTIONS.find((item) => item.id === settingsSection) ?? SETTINGS_SECTIONS[0]
+  const contentCopy =
+    ADMIN_CONTENT_SECTIONS.find((item) => item.id === contentSection) ?? ADMIN_CONTENT_SECTIONS[0]
 
   const save = async () => {
     if (saving) return
@@ -345,7 +387,6 @@ export function AdminDashboard() {
       setNotice('The platform owner cannot be removed.')
       return
     }
-    if (!window.confirm(`Remove @${user.handle} permanently?`)) return
     if (isSupabaseConfigured()) {
       const result = await removeAdminUser(user.id)
       if (!result.ok) {
@@ -415,7 +456,7 @@ export function AdminDashboard() {
     liveRooms: rooms.filter((room) => room.status === 'live').length,
   }
 
-  const activity = [...logs, ...userLog].sort((a, b) => b.at - a.at).slice(0, 40)
+  const activity = [...logs, ...userLog].sort((a, b) => b.at - a.at)
 
   return (
     <div className="relative flex h-dvh flex-col text-fg">
@@ -450,32 +491,56 @@ export function AdminDashboard() {
             </div>
           </div>
 
-          <nav className="mt-5 flex-1 space-y-1 px-3">
+          <nav className="mt-5 flex-1 space-y-1 overflow-y-auto px-3 scrollbar-elegant">
             <p className="px-2 pb-2 text-[10px] font-bold uppercase tracking-[0.18em] text-faint">Workspace</p>
             {ADMIN_NAV.map((item) => {
               const Icon = TAB_ICONS[item.id]
               const active = tab === item.id
               const badge = item.id === 'users' && stats.pending > 0 ? stats.pending : null
               return (
-                <Link
-                  key={item.id}
-                  href={item.href}
-                  onClick={() => setSidebarOpen(false)}
-                  aria-current={active ? 'page' : undefined}
-                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors ${
-                    active ? 'bg-raise text-fg' : 'text-mute hover:bg-raise/60 hover:text-fg'
-                  }`}
-                >
-                  <Icon className={`h-4 w-4 ${active ? 'text-warm' : ''}`} />
-                  <span className="flex-1 text-left">{item.label}</span>
-                  {badge ? (
-                    <span className="rounded-full bg-warm px-1.5 py-0.5 text-[10px] font-bold text-warm-ink">
-                      {badge}
-                    </span>
-                  ) : active ? (
-                    <ChevronRight className="h-3.5 w-3.5 text-mute" />
-                  ) : null}
-                </Link>
+                <div key={item.id}>
+                  <Link
+                    href={item.href}
+                    onClick={() => setSidebarOpen(false)}
+                    aria-current={active ? 'page' : undefined}
+                    className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition-colors ${
+                      active ? 'bg-raise text-fg' : 'text-mute hover:bg-raise/60 hover:text-fg'
+                    }`}
+                  >
+                    <Icon className={`h-4 w-4 ${active ? 'text-warm' : ''}`} />
+                    <span className="flex-1 text-left">{item.label}</span>
+                    {badge ? (
+                      <span className="rounded-full bg-warm px-1.5 py-0.5 text-[10px] font-bold text-warm-ink">
+                        {badge}
+                      </span>
+                    ) : active ? (
+                      <ChevronRight className="h-3.5 w-3.5 text-mute" />
+                    ) : null}
+                  </Link>
+                  {item.id === 'content' && (
+                    <div className="ml-5 mt-1 space-y-0.5 border-l border-line pl-3">
+                      {ADMIN_CONTENT_SECTIONS.map((sub) => {
+                        const SubIcon = sub.id === 'blog' ? BookOpen : FileText
+                        const subActive = tab === 'content' && contentSection === sub.id
+                        return (
+                          <Link
+                            key={sub.id}
+                            href={sub.href}
+                            onClick={() => setSidebarOpen(false)}
+                            aria-current={subActive ? 'page' : undefined}
+                            className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors ${
+                              subActive ? 'bg-warm/[0.08] text-warm' : 'text-mute hover:bg-raise/50 hover:text-fg'
+                            }`}
+                          >
+                            <SubIcon className="h-3.5 w-3.5" />
+                            <span className="flex-1">{sub.label}</span>
+                            {subActive && <ChevronRight className="h-3 w-3" />}
+                          </Link>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
               )
             })}
           </nav>
@@ -525,9 +590,14 @@ export function AdminDashboard() {
               <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-mute">
                 Admin / {copy.label}
                 {tab === 'settings' && ` / ${sectionCopy.label}`}
+                {tab === 'content' && ` / ${contentCopy.label}`}
               </p>
               <h1 className="truncate text-lg font-bold tracking-tight">
-                {tab === 'settings' ? sectionCopy.label : copy.label}
+                {tab === 'settings'
+                  ? sectionCopy.label
+                  : tab === 'content'
+                    ? contentCopy.label
+                    : copy.label}
               </h1>
             </div>
 
@@ -536,14 +606,25 @@ export function AdminDashboard() {
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-faint" />
                 <input
                   value={query}
-                  onChange={(event) => {
-                    setQuery(event.target.value)
-                    if (tab !== 'users') router.push('/admin/users')
+                  onChange={(event) => setQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && tab !== 'users') router.push('/admin/users')
                   }}
-                  placeholder="Search users…"
+                  placeholder="Find a user…"
+                  aria-label="Find a user"
                   className="h-9 w-52 rounded-lg border border-line bg-panel/70 pl-9 pr-3 text-xs text-fg outline-none placeholder:text-faint focus:border-warm/50"
                 />
               </div>
+              <button
+                type="button"
+                onClick={() => void refreshNow()}
+                disabled={refreshing}
+                aria-label="Refresh admin data"
+                title="Refresh admin data"
+                className="grid h-9 w-9 place-items-center rounded-lg border border-line text-mute transition-colors hover:text-fg disabled:opacity-50"
+              >
+                <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
+              </button>
               <button
                 type="button"
                 aria-label="Notifications"
@@ -565,7 +646,9 @@ export function AdminDashboard() {
             <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
               <div className="flex flex-col gap-4 border-b border-line pb-6 sm:flex-row sm:items-end sm:justify-between">
                 <div>
-                  <p className="text-sm text-mute">{tab === 'settings' ? sectionCopy.note : copy.note}</p>
+                  <p className="text-sm text-mute">
+                    {tab === 'settings' ? sectionCopy.note : tab === 'content' ? contentCopy.note : copy.note}
+                  </p>
                   <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-mute">
                     <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-semibold ${settings.maintenanceMode ? 'border-err/30 bg-err/10 text-err' : 'border-ok/25 bg-ok/[0.06] text-ok'}`}>
                       <span className="h-1.5 w-1.5 rounded-full bg-current" />
@@ -576,7 +659,7 @@ export function AdminDashboard() {
                     <span>{session ? 'Live session' : 'Mock data'}</span>
                   </div>
                 </div>
-                {(tab === 'settings' || tab === 'content') && (
+                {(tab === 'settings' || (tab === 'content' && contentSection === 'blog')) && (
                   <div className="flex flex-wrap items-center gap-2">
                     {draft && (
                       <span className="hidden rounded-full border border-warm/30 bg-warm/[0.07] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-warm sm:inline-flex">
@@ -612,7 +695,7 @@ export function AdminDashboard() {
                   settings={settings}
                   activity={activity}
                   onOpenUsers={() => router.push('/admin/users')}
-                  onOpenContent={() => router.push('/admin/content')}
+                  onOpenContent={() => router.push('/admin/content/blog')}
                 />
               )}
               {tab === 'settings' && <SettingsPane form={form} setForm={setForm} section={settingsSection} />}
@@ -638,7 +721,12 @@ export function AdminDashboard() {
               )}
               {tab === 'rooms' && <RoomsPane rooms={rooms} closeRoom={closeRoom} settings={settings} />}
               {tab === 'tournaments' && <TournamentsPane />}
-              {tab === 'content' && <ContentPane form={form} setForm={setForm} />}
+              {tab === 'content' &&
+                (contentSection === 'blog' ? (
+                  <BlogPane form={form} setForm={setForm} />
+                ) : (
+                  <TextCorpusPane />
+                ))}
               {tab === 'audit' && <AuditPane activity={activity} />}
               {tab === 'profile' && <ProfilePane profile={profile} />}
             </div>
@@ -947,10 +1035,27 @@ function UsersPane({
   toggleStatus: (user: AdminUser) => void
   removeUser: (user: AdminUser) => void
 }) {
+  const [pendingRemove, setPendingRemove] = useState<AdminUser | null>(null)
+  const [removing, setRemoving] = useState(false)
+  const { page, setPage, pageSize, setPageSize, offset, reset } = useAdminPagination(filtered.length, 10)
+  const visible = filtered.slice(offset, offset + pageSize)
+
+  useEffect(() => {
+    reset()
+  }, [query, roleFilter, statusFilter, reset])
+
+  const confirmRemove = async () => {
+    if (!pendingRemove) return
+    setRemoving(true)
+    await removeUser(pendingRemove)
+    setRemoving(false)
+    setPendingRemove(null)
+  }
+
   return (
     <div className="mt-6 space-y-5">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Metric icon={Users} label="Total users" value={String(users.length)} note="Mock directory" tone="warm" />
+        <Metric icon={Users} label="Total users" value={String(users.length)} note="Account directory" tone="warm" />
         <Metric icon={CheckCircle2} label="Active" value={String(users.filter((u) => u.status === 'active').length)} note="Can enter the arena" tone="ok" />
         <Metric icon={ShieldCheck} label="Pending" value={String(users.filter((u) => u.status === 'pending').length)} note="Email verification" tone="cold" />
         <Metric icon={Ban} label="Suspended" value={String(users.filter((u) => u.status === 'suspended').length)} note="Manual review" tone="err" />
@@ -965,6 +1070,7 @@ function UsersPane({
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Search name, handle, or email…"
+                data-admin-search
                 className="h-10 w-full rounded-lg border border-line bg-ink px-9 text-sm text-fg outline-none placeholder:text-faint focus:border-warm/50"
               />
             </label>
@@ -988,6 +1094,19 @@ function UsersPane({
               <option value="pending">Pending</option>
               <option value="suspended">Suspended</option>
             </select>
+            {(query || roleFilter !== 'all' || statusFilter !== 'all') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('')
+                  setRoleFilter('all')
+                  setStatusFilter('all')
+                }}
+                className="h-10 rounded-lg border border-line px-3 text-xs font-semibold text-mute transition-colors hover:text-fg"
+              >
+                Clear
+              </button>
+            )}
           </div>
           <div className="flex flex-col gap-2 sm:flex-row">
             <input
@@ -1014,7 +1133,7 @@ function UsersPane({
           </div>
         </div>
         <p className="mt-3 text-xs text-mute">
-          {filtered.length} of {users.length} accounts · role changes and suspensions are logged.
+          {filtered.length} of {users.length} accounts · page {page} · role changes and suspensions are logged.
         </p>
       </div>
 
@@ -1029,7 +1148,7 @@ function UsersPane({
         </div>
         <div className="divide-y divide-line">
           {filtered.length === 0 && <p className="px-4 py-8 text-center text-sm text-mute">No users match these filters.</p>}
-          {filtered.map((user) => (
+          {visible.map((user) => (
             <div key={user.id} className="grid gap-3 px-4 py-3 md:grid-cols-[minmax(180px,1.5fr)_100px_120px_110px_100px_80px] md:items-center">
               <div className="flex min-w-0 items-center gap-3">
                 <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-raise text-xs font-bold text-warm">
@@ -1063,7 +1182,7 @@ function UsersPane({
                         ? 'border-cold/25 bg-cold/[0.07] text-cold'
                         : 'border-err/25 bg-err/[0.07] text-err'
                   }`}
-                  title="Toggle status"
+                  title={user.status === 'active' ? 'Suspend user' : 'Activate user'}
                 >
                   <span className="h-1.5 w-1.5 rounded-full bg-current" />
                   {user.status}
@@ -1074,7 +1193,7 @@ function UsersPane({
               <div className="flex justify-end">
                 <button
                   type="button"
-                  onClick={() => removeUser(user)}
+                  onClick={() => setPendingRemove(user)}
                   className="rounded-md border border-line px-2 py-1 text-[10px] font-semibold text-mute transition-colors hover:border-err/40 hover:text-err"
                 >
                   Remove
@@ -1083,12 +1202,85 @@ function UsersPane({
             </div>
           ))}
         </div>
+        <AdminPagination
+          page={page}
+          pageSize={pageSize}
+          total={filtered.length}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size)
+            setPage(1)
+          }}
+          label="accounts"
+        />
       </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingRemove)}
+        title="Remove user?"
+        description={
+          pendingRemove
+            ? `@${pendingRemove.handle} will lose access immediately. This cannot be undone.`
+            : undefined
+        }
+        confirmLabel={removing ? 'Removing…' : 'Remove user'}
+        tone="danger"
+        busy={removing}
+        onClose={() => setPendingRemove(null)}
+        onConfirm={() => void confirmRemove()}
+      />
     </div>
   )
 }
 
 function RoomsPane({ rooms, closeRoom, settings }: { rooms: Room[]; closeRoom: (room: Room) => void; settings: GameSettings }) {
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState<'all' | Room['status']>('all')
+  const [pendingClose, setPendingClose] = useState<Room | null>(null)
+  const [closing, setClosing] = useState(false)
+  const [copied, setCopied] = useState<string | null>(null)
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    return rooms
+      .filter((room) => status === 'all' || room.status === status)
+      .filter(
+        (room) =>
+          !needle ||
+          room.roomCode.toLowerCase().includes(needle) ||
+          room.hostHandle.toLowerCase().includes(needle) ||
+          room.players.some((player) => player.handle.toLowerCase().includes(needle)),
+      )
+      .sort((a, b) => {
+        if (a.status === 'live' && b.status !== 'live') return -1
+        if (b.status === 'live' && a.status !== 'live') return 1
+        return b.createdAt - a.createdAt
+      })
+  }, [rooms, query, status])
+  const { page, setPage, pageSize, setPageSize, offset, reset } = useAdminPagination(filtered.length, 9)
+  const visible = filtered.slice(offset, offset + pageSize)
+
+  useEffect(() => {
+    reset()
+  }, [query, status, reset])
+
+  const copyCode = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code)
+      setCopied(code)
+      window.setTimeout(() => setCopied((value) => (value === code ? null : value)), 1600)
+    } catch {
+      setCopied(null)
+    }
+  }
+
+  const confirmClose = async () => {
+    if (!pendingClose) return
+    setClosing(true)
+    await closeRoom(pendingClose)
+    setClosing(false)
+    setPendingClose(null)
+  }
+
   return (
     <div className="mt-6 space-y-5">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -1098,16 +1290,71 @@ function RoomsPane({ rooms, closeRoom, settings }: { rooms: Room[]; closeRoom: (
         <Metric icon={ShieldCheck} label="Private codes" value={`${settings.roomCodeLength} chars`} note="Host-only" tone="warm" />
       </div>
 
+      <div className="rounded-xl border border-line bg-panel/70 p-4">
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <label className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-faint" />
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search room code, host, or player…"
+              data-admin-search
+              className="h-10 w-full rounded-lg border border-line bg-ink px-9 text-sm text-fg outline-none placeholder:text-faint focus:border-warm/50"
+            />
+          </label>
+          <select
+            value={status}
+            onChange={(event) => setStatus(event.target.value as 'all' | Room['status'])}
+            className="h-10 rounded-lg border border-line bg-ink px-3 text-sm text-dim outline-none focus:border-warm/50"
+          >
+            <option value="all">All statuses</option>
+            <option value="waiting">Waiting</option>
+            <option value="live">Live</option>
+            <option value="finished">Finished</option>
+          </select>
+          {(query || status !== 'all') && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('')
+                setStatus('all')
+              }}
+              className="h-10 rounded-lg border border-line px-3 text-xs font-semibold text-mute transition-colors hover:text-fg"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+        <p className="mt-3 text-xs text-mute">
+          {filtered.length} of {rooms.length} rooms · live rooms first, newest next.
+        </p>
+      </div>
+
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {rooms.length === 0 && <p className="rounded-xl border border-line bg-panel/60 p-5 text-sm text-mute">No rooms yet.</p>}
-        {rooms.map((room) => (
+        {filtered.length === 0 && (
+          <p className="rounded-xl border border-line bg-panel/60 p-5 text-sm text-mute md:col-span-2 xl:col-span-3">
+            {rooms.length === 0 ? 'No rooms yet.' : 'No rooms match these filters.'}
+          </p>
+        )}
+        {visible.map((room) => (
           <div key={room.roomCode} className="rounded-xl border border-line bg-panel/70 p-5">
             <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="font-mono text-lg font-bold tracking-wider">{room.roomCode}</p>
-                <p className="mt-0.5 text-xs text-mute">Host {room.hostHandle}</p>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <p className="font-mono text-lg font-bold tracking-wider">{room.roomCode}</p>
+                  <button
+                    type="button"
+                    onClick={() => void copyCode(room.roomCode)}
+                    aria-label={`Copy room code ${room.roomCode}`}
+                    title={copied === room.roomCode ? 'Copied' : 'Copy room code'}
+                    className="grid h-7 w-7 place-items-center rounded-md border border-line text-mute transition-colors hover:text-fg"
+                  >
+                    {copied === room.roomCode ? <Check className="h-3.5 w-3.5 text-ok" /> : <Copy className="h-3.5 w-3.5" />}
+                  </button>
+                </div>
+                <p className="mt-0.5 truncate text-xs text-mute">Host {room.hostHandle} · {relativeTime(room.createdAt)}</p>
               </div>
-              <span className={`rounded-full border px-2 py-1 text-[10px] font-semibold uppercase tracking-wider ${room.status === 'live' ? 'border-ok/25 bg-ok/[0.07] text-ok' : 'border-line text-mute'}`}>
+              <span className={`shrink-0 rounded-full border px-2 py-1 text-[10px] font-semibold uppercase tracking-wider ${room.status === 'live' ? 'border-ok/25 bg-ok/[0.07] text-ok' : room.status === 'finished' ? 'border-line text-mute' : 'border-cold/25 bg-cold/[0.07] text-cold'}`}>
                 {room.status}
               </span>
             </div>
@@ -1115,10 +1362,25 @@ function RoomsPane({ rooms, closeRoom, settings }: { rooms: Room[]; closeRoom: (
               <span className="rounded-md bg-raise px-2 py-1">{room.players.length}/{room.maxPlayers} players</span>
               <span className="rounded-md bg-raise px-2 py-1">{room.rounds} rounds</span>
               <span className="rounded-md bg-raise px-2 py-1">{room.visibility}</span>
+              <span className="rounded-md bg-raise px-2 py-1">{room.category}</span>
             </div>
+            {room.players.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {room.players.slice(0, 6).map((player) => (
+                  <span key={player.handle} className="rounded-full border border-line bg-ink/40 px-2 py-1 text-[10px] text-mute">
+                    {player.flag} @{player.handle}
+                  </span>
+                ))}
+                {room.players.length > 6 && (
+                  <span className="rounded-full border border-line bg-ink/40 px-2 py-1 text-[10px] text-mute">
+                    +{room.players.length - 6} more
+                  </span>
+                )}
+              </div>
+            )}
             <button
               type="button"
-              onClick={() => closeRoom(room)}
+              onClick={() => setPendingClose(room)}
               disabled={room.status === 'finished'}
               className="mt-4 inline-flex h-9 items-center gap-2 rounded-lg border border-line px-3 text-xs font-semibold text-mute transition-colors hover:border-err/40 hover:text-err disabled:cursor-not-allowed disabled:opacity-40"
             >
@@ -1127,6 +1389,37 @@ function RoomsPane({ rooms, closeRoom, settings }: { rooms: Room[]; closeRoom: (
           </div>
         ))}
       </div>
+
+      {filtered.length > 0 && (
+        <div className="overflow-hidden rounded-xl border border-line bg-panel/70">
+          <AdminPagination
+            page={page}
+            pageSize={pageSize}
+            total={filtered.length}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size)
+              setPage(1)
+            }}
+            label="rooms"
+          />
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(pendingClose)}
+        title="Close room?"
+        description={
+          pendingClose
+            ? `Room ${pendingClose.roomCode} will stop accepting players and any active round will end.`
+            : undefined
+        }
+        confirmLabel={closing ? 'Closing…' : 'Close room'}
+        tone="danger"
+        busy={closing}
+        onClose={() => setPendingClose(null)}
+        onConfirm={() => void confirmClose()}
+      />
     </div>
   )
 }
@@ -1183,7 +1476,118 @@ function textDraft(row: AdminText): AdminTextInput {
   }
 }
 
-function ContentPane({ form, setForm }: { form: GameSettings; setForm: (settings: GameSettings) => void }) {
+function BlogPane({ form, setForm }: { form: GameSettings; setForm: (settings: GameSettings) => void }) {
+  const [blogSearch, setBlogSearch] = useState('')
+  const blogFiltered = useMemo(() => {
+    const needle = blogSearch.trim().toLowerCase()
+    return BLOG_POSTS.filter(
+      (post) =>
+        !needle ||
+        post.title.toLowerCase().includes(needle) ||
+        post.slug.toLowerCase().includes(needle) ||
+        post.category.toLowerCase().includes(needle),
+    )
+  }, [blogSearch])
+  const {
+    page: blogPage,
+    setPage: setBlogPage,
+    pageSize: blogPageSize,
+    setPageSize: setBlogPageSize,
+    offset: blogOffset,
+    reset: resetBlogPage,
+  } = useAdminPagination(blogFiltered.length, 8)
+  const visibleBlogPosts = blogFiltered.slice(blogOffset, blogOffset + blogPageSize)
+
+  useEffect(() => {
+    resetBlogPage()
+  }, [blogSearch, resetBlogPage])
+
+  return (
+    <div className="mt-6">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="rounded-xl border border-line bg-panel/70 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-bold">Blog & field notes</h2>
+              <p className="mt-0.5 text-xs text-mute">
+                {BLOG_POSTS.length} statically generated articles with per-slug SEO metadata.
+              </p>
+            </div>
+            <Link href="/blog" className="inline-flex h-9 items-center gap-2 rounded-lg border border-line px-3 text-xs font-semibold text-mute hover:text-fg">
+              Open blog <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+          <label className="relative mt-4 block">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-mute" />
+            <input
+              value={blogSearch}
+              onChange={(event) => setBlogSearch(event.target.value)}
+              placeholder="Search blog title, slug, or category"
+              data-admin-search
+              className="h-9 w-full rounded-lg border border-line bg-ink/60 pl-8 pr-3 text-sm outline-none focus:border-warm/60"
+            />
+          </label>
+          <div className="mt-3 divide-y divide-line">
+            {visibleBlogPosts.map((post) => (
+              <div key={post.slug} className="flex items-center gap-3 py-3">
+                <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-raise text-warm">
+                  <FileText className="h-4 w-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold">{post.title}</p>
+                  <p className="truncate text-xs text-mute">{post.category} · {post.readingTime} min read · /blog/{post.slug}</p>
+                </div>
+                <span className="hidden rounded-full border border-ok/20 bg-ok/[0.06] px-2 py-1 text-[10px] font-semibold text-ok sm:inline-flex">Published</span>
+                <Link
+                  href={`/blog/${post.slug}`}
+                  aria-label={`Open ${post.title}`}
+                  title="Open article"
+                  className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-line text-mute hover:text-fg"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            ))}
+            {visibleBlogPosts.length === 0 && (
+              <p className="py-8 text-center text-xs text-mute">No articles match that search.</p>
+            )}
+          </div>
+          <AdminPagination
+            page={blogPage}
+            pageSize={blogPageSize}
+            total={blogFiltered.length}
+            onPageChange={setBlogPage}
+            onPageSizeChange={(size) => {
+              setBlogPageSize(size)
+              setBlogPage(1)
+            }}
+            label="articles"
+          />
+        </div>
+
+        <div className="space-y-4">
+          <Section title="Publishing" note="Visibility controls">
+            <Toggle label="Blog enabled" checked={form.flags.blog} onChange={(v) => setForm({ ...form, flags: { ...form.flags, blog: v }, blogEnabled: v })} />
+            <p className="text-xs leading-relaxed text-mute">
+              Blog routes are statically generated, so this flag controls navigation while the text corpus is fully
+              server-backed.
+            </p>
+          </Section>
+          <Panel title="SEO checklist" note="Built in">
+            <ul className="space-y-2 text-xs text-mute">
+              {['Unique title and meta description', 'Canonical URL per slug', 'Article + Blog JSON-LD', 'Sitemap and robots.txt', 'Open Graph and Twitter cards'].map((item) => (
+                <li key={item} className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-ok" /> {item}</li>
+              ))}
+            </ul>
+          </Panel>
+        </div>
+      </div>
+
+    </div>
+  )
+}
+
+function TextCorpusPane() {
   const [rows, setRows] = useState<AdminText[]>([])
   const [total, setTotal] = useState(0)
   const [search, setSearch] = useState('')
@@ -1194,10 +1598,23 @@ function ContentPane({ form, setForm }: { form: GameSettings; setForm: (settings
   const [draft, setDraft] = useState<AdminTextInput | null>(null)
   const [tagText, setTagText] = useState('')
   const [saving, setSaving] = useState(false)
-
+  const [pendingDelete, setPendingDelete] = useState<AdminText | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [copiedSlug, setCopiedSlug] = useState<string | null>(null)
+  const requestRef = useRef(0)
+  const {
+    page: textPage,
+    setPage: setTextPage,
+    pageSize: textPageSize,
+    setPageSize: setTextPageSize,
+    offset: textOffset,
+    reset: resetTextPage,
+  } = useAdminPagination(total, 25)
   const load = useCallback(async () => {
+    const requestId = ++requestRef.current
     setLoading(true)
-    const result = await fetchAdminTexts(search, status)
+    const result = await fetchAdminTexts(search, status, textPageSize, textOffset)
+    if (requestId !== requestRef.current) return
     setLoading(false)
     if (!result) {
       setError('Could not load the text corpus. Is the admin migration applied?')
@@ -1205,12 +1622,16 @@ function ContentPane({ form, setForm }: { form: GameSettings; setForm: (settings
     }
     setRows(result.rows)
     setTotal(result.total)
-  }, [search, status])
+  }, [search, status, textPageSize, textOffset])
 
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 250)
     return () => window.clearTimeout(timer)
   }, [load])
+
+  useEffect(() => {
+    resetTextPage()
+  }, [search, status, resetTextPage])
 
   const startNew = () => {
     setDraft(blankText())
@@ -1224,6 +1645,29 @@ function ContentPane({ form, setForm }: { form: GameSettings; setForm: (settings
     setTagText(row.tags.join(', '))
     setError(null)
     setNotice(null)
+  }
+
+  const startDuplicate = (row: AdminText) => {
+    setDraft({
+      ...textDraft(row),
+      id: null,
+      title: `${row.title} (copy)`,
+      slug: `${row.slug}-copy`.slice(0, 80),
+      status: 'draft',
+    })
+    setTagText(row.tags.join(', '))
+    setError(null)
+    setNotice(null)
+  }
+
+  const copySlug = async (slug: string) => {
+    try {
+      await navigator.clipboard.writeText(slug)
+      setCopiedSlug(slug)
+      window.setTimeout(() => setCopiedSlug((value) => (value === slug ? null : value)), 1600)
+    } catch {
+      setCopiedSlug(null)
+    }
   }
 
   const patch = (values: Partial<AdminTextInput>) => {
@@ -1248,20 +1692,33 @@ function ContentPane({ form, setForm }: { form: GameSettings; setForm: (settings
     setDraft(null)
     setTagText('')
     setNotice(draft.id ? 'Text updated.' : 'Text created.')
-    await load()
+    if (draft.id) {
+      await load()
+    } else if (textPage === 1) {
+      await load()
+    } else {
+      setTextPage(1)
+    }
   }
 
-  const remove = async (row: AdminText) => {
-    if (!window.confirm(`Delete “${row.title}”? This cannot be undone.`)) return
+  const confirmDelete = async () => {
+    if (!pendingDelete) return
+    setDeleting(true)
     setError(null)
     setNotice(null)
-    const result = await deleteAdminText(row.id)
+    const result = await deleteAdminText(pendingDelete.id)
+    setDeleting(false)
     if (!result.ok) {
       setError(result.error)
       return
     }
     setNotice('Text deleted.')
-    await load()
+    setPendingDelete(null)
+    if (rows.length === 1 && textPage > 1) {
+      setTextPage(textPage - 1)
+    } else {
+      await load()
+    }
   }
 
   const field =
@@ -1485,6 +1942,7 @@ function ContentPane({ form, setForm }: { form: GameSettings; setForm: (settings
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder="Search title, slug, or content"
+                  data-admin-search
                   className="h-9 w-full rounded-lg border border-line bg-ink/60 pl-8 pr-3 text-sm outline-none focus:border-warm/60"
                 />
               </div>
@@ -1532,6 +1990,24 @@ function ContentPane({ form, setForm }: { form: GameSettings; setForm: (settings
                     </span>
                     <button
                       type="button"
+                      onClick={() => void copySlug(row.slug)}
+                      aria-label={`Copy slug ${row.slug}`}
+                      title={copiedSlug === row.slug ? 'Copied' : 'Copy slug'}
+                      className="grid h-8 w-8 place-items-center rounded-lg border border-line text-mute hover:text-fg"
+                    >
+                      {copiedSlug === row.slug ? <Check className="h-3.5 w-3.5 text-ok" /> : <Copy className="h-3.5 w-3.5" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startDuplicate(row)}
+                      aria-label={`Duplicate ${row.title}`}
+                      title="Duplicate as draft"
+                      className="grid h-8 w-8 place-items-center rounded-lg border border-line text-mute hover:text-fg"
+                    >
+                      <Files className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => startEdit(row)}
                       className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-xs font-semibold text-dim hover:text-fg"
                     >
@@ -1539,7 +2015,7 @@ function ContentPane({ form, setForm }: { form: GameSettings; setForm: (settings
                     </button>
                     <button
                       type="button"
-                      onClick={() => void remove(row)}
+                      onClick={() => setPendingDelete(row)}
                       className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-xs font-semibold text-mute hover:border-err/40 hover:text-err"
                     >
                       <Trash2 className="h-3.5 w-3.5" /> Delete
@@ -1548,6 +2024,17 @@ function ContentPane({ form, setForm }: { form: GameSettings; setForm: (settings
                 ))
               )}
             </div>
+            <AdminPagination
+              page={textPage}
+              pageSize={textPageSize}
+              total={total}
+              onPageChange={setTextPage}
+              onPageSizeChange={(size) => {
+                setTextPageSize(size)
+                setTextPage(1)
+              }}
+              label="texts"
+            />
           </>
         )}
 
@@ -1555,50 +2042,20 @@ function ContentPane({ form, setForm }: { form: GameSettings; setForm: (settings
         {error && <p className="border-t border-line px-5 py-2 text-xs font-semibold text-err">{error}</p>}
       </section>
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="rounded-xl border border-line bg-panel/70 p-5">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-bold">Blog & field notes</h2>
-              <p className="mt-0.5 text-xs text-mute">Statically generated articles with per-slug SEO metadata.</p>
-            </div>
-            <Link href="/blog" className="inline-flex h-9 items-center gap-2 rounded-lg border border-line px-3 text-xs font-semibold text-mute hover:text-fg">
-              Open blog <ArrowUpRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-          <div className="mt-4 divide-y divide-line">
-            {BLOG_POSTS.map((post) => (
-              <div key={post.slug} className="flex items-center gap-3 py-3">
-                <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-raise text-warm">
-                  <FileText className="h-4 w-4" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold">{post.title}</p>
-                  <p className="text-xs text-mute">{post.category} · {post.readingTime} min read · /blog/{post.slug}</p>
-                </div>
-                <span className="rounded-full border border-ok/20 bg-ok/[0.06] px-2 py-1 text-[10px] font-semibold text-ok">Published</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="space-y-4">
-          <Section title="Publishing" note="Visibility controls">
-            <Toggle label="Blog enabled" checked={form.flags.blog} onChange={(v) => setForm({ ...form, flags: { ...form.flags, blog: v }, blogEnabled: v })} />
-            <p className="text-xs leading-relaxed text-mute">
-              Blog routes are statically generated, so this flag controls navigation while the text corpus is fully
-              server-backed.
-            </p>
-          </Section>
-          <Panel title="SEO checklist" note="Built in">
-            <ul className="space-y-2 text-xs text-mute">
-              {['Unique title and meta description', 'Canonical URL per slug', 'Article + Blog JSON-LD', 'Sitemap and robots.txt', 'Open Graph and Twitter cards'].map((item) => (
-                <li key={item} className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-ok" /> {item}</li>
-              ))}
-            </ul>
-          </Panel>
-        </div>
-      </div>
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title="Delete text?"
+        description={
+          pendingDelete
+            ? `“${pendingDelete.title}” will be removed from the game. This cannot be undone.`
+            : undefined
+        }
+        confirmLabel={deleting ? 'Deleting…' : 'Delete text'}
+        tone="danger"
+        busy={deleting}
+        onClose={() => setPendingDelete(null)}
+        onConfirm={() => void confirmDelete()}
+      />
     </div>
   )
 }
@@ -1713,17 +2170,80 @@ function initials(name: string) {
 }
 
 function AuditPane({ activity }: { activity: (AdminLog | UserEvent)[] }) {
+  const [query, setQuery] = useState('')
+  const [kind, setKind] = useState<'all' | 'settings' | 'user'>('all')
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    return activity.filter((event) => {
+      const isUser = 'action' in event
+      if (kind === 'settings' && isUser) return false
+      if (kind === 'user' && !isUser) return false
+      if (!needle) return true
+      const haystack = isUser
+        ? `${event.actor} ${event.target} ${event.action} ${event.detail}`
+        : 'game settings updated owner saved a new settings snapshot'
+      return haystack.toLowerCase().includes(needle)
+    })
+  }, [activity, kind, query])
+  const { page, setPage, pageSize, setPageSize, offset, reset } = useAdminPagination(filtered.length, 12)
+  const visible = filtered.slice(offset, offset + pageSize)
+
+  useEffect(() => {
+    reset()
+  }, [query, kind, reset])
+
   return (
     <div className="mt-6 overflow-hidden rounded-xl border border-line bg-panel/70">
       <div className="border-b border-line px-5 py-4">
-        <h2 className="text-lg font-bold">Audit log</h2>
-        <p className="mt-0.5 text-xs text-mute">Latest 40 admin actions.</p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold">Audit log</h2>
+            <p className="mt-0.5 text-xs text-mute">
+              {filtered.length} of {activity.length} events · newest first.
+            </p>
+          </div>
+          {(query || kind !== 'all') && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('')
+                setKind('all')
+              }}
+              className="h-9 rounded-lg border border-line px-3 text-xs font-semibold text-mute transition-colors hover:text-fg"
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+          <label className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-mute" />
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search actor, target, action, or detail…"
+              data-admin-search
+              className="h-9 w-full rounded-lg border border-line bg-ink/60 pl-8 pr-3 text-sm text-fg outline-none placeholder:text-faint focus:border-warm/60"
+            />
+          </label>
+          <select
+            value={kind}
+            onChange={(event) => setKind(event.target.value as 'all' | 'settings' | 'user')}
+            className="h-9 rounded-lg border border-line bg-ink/60 px-3 text-sm text-dim outline-none focus:border-warm/60"
+          >
+            <option value="all">All event types</option>
+            <option value="user">User & room actions</option>
+            <option value="settings">Settings changes</option>
+          </select>
+        </div>
       </div>
-      {activity.length === 0 ? (
-        <p className="px-5 py-8 text-sm text-mute">No activity yet.</p>
+      {visible.length === 0 ? (
+        <p className="px-5 py-8 text-sm text-mute">
+          {activity.length === 0 ? 'No activity yet.' : 'No events match these filters.'}
+        </p>
       ) : (
         <div className="divide-y divide-line">
-          {activity.map((event) => (
+          {visible.map((event) => (
             <div key={event.id} className="flex items-start gap-3 px-5 py-3">
               <div className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-raise text-mute">
                 {'action' in event ? <Activity className="h-4 w-4" /> : <SlidersHorizontal className="h-4 w-4" />}
@@ -1732,15 +2252,26 @@ function AuditPane({ activity }: { activity: (AdminLog | UserEvent)[] }) {
                 <p className="text-sm font-semibold">
                   {'action' in event ? event.action : 'Game settings updated'}
                 </p>
-                <p className="mt-0.5 text-xs text-mute">
+                <p className="mt-0.5 break-words text-xs text-mute">
                   {'action' in event ? `${event.actor} → ${event.target} · ${event.detail}` : 'Owner saved a new settings snapshot'}
                 </p>
               </div>
-              <span className="shrink-0 font-mono text-[11px] text-mute">{new Date(event.at).toLocaleString()}</span>
+              <span className="hidden shrink-0 font-mono text-[11px] text-mute sm:block">{new Date(event.at).toLocaleString()}</span>
             </div>
           ))}
         </div>
       )}
+      <AdminPagination
+        page={page}
+        pageSize={pageSize}
+        total={filtered.length}
+        onPageChange={setPage}
+        onPageSizeChange={(size) => {
+          setPageSize(size)
+          setPage(1)
+        }}
+        label="events"
+      />
     </div>
   )
 }
@@ -1822,17 +2353,12 @@ function QuickAction({ icon: Icon, label, onClick }: { icon: typeof Users; label
 
 function SeasonReset() {
   const [busy, setBusy] = useState(false)
+  const [confirmOpen, setConfirmOpen] = useState(false)
   const [result, setResult] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const reset = async () => {
-    if (
-      !window.confirm(
-        'End the current arena season, snapshot every RP, and reset all players to 0? This cannot be undone.',
-      )
-    ) {
-      return
-    }
+    setConfirmOpen(false)
     setBusy(true)
     setError(null)
     setResult(null)
@@ -1859,7 +2385,7 @@ function SeasonReset() {
         </div>
         <button
           type="button"
-          onClick={reset}
+          onClick={() => setConfirmOpen(true)}
           disabled={busy}
           className="inline-flex h-10 shrink-0 items-center gap-2 rounded-lg border border-err/40 bg-err/10 px-3 text-sm font-semibold text-err transition-colors hover:bg-err/20 disabled:cursor-not-allowed disabled:opacity-40"
         >
@@ -1869,6 +2395,17 @@ function SeasonReset() {
       </div>
       {error && <p className="mt-3 text-xs text-err">{error}</p>}
       {result && <p className="mt-3 text-xs text-ok">{result}</p>}
+
+      <ConfirmDialog
+        open={confirmOpen}
+        title="Reset arena season?"
+        description="Every player's RP is snapshotted and reset to 0, prizes are paid, and the next season starts. This cannot be undone."
+        confirmLabel={busy ? 'Resetting…' : 'Reset season'}
+        tone="danger"
+        busy={busy}
+        onClose={() => setConfirmOpen(false)}
+        onConfirm={() => void reset()}
+      />
     </div>
   )
 }

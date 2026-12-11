@@ -55,7 +55,7 @@ export async function fetchAdminUsers(search?: string): Promise<AdminUser[] | nu
     const supabase = getSupabaseBrowserClient()
     const { data, error } = await supabase.rpc('admin_list_users', {
       p_search: search?.trim() || null,
-      p_limit: 200,
+      p_limit: 500,
     })
     if (error) return null
     const rows = (data as UserRow[] | null) ?? []
@@ -119,7 +119,7 @@ export async function fetchAdminRooms(): Promise<Room[] | null> {
   if (!isSupabaseConfigured()) return null
   try {
     const supabase = getSupabaseBrowserClient()
-    const { data, error } = await supabase.rpc('admin_list_rooms', { p_limit: 100 })
+    const { data, error } = await supabase.rpc('admin_list_rooms', { p_limit: 200 })
     if (error) return null
     const rows = (data as RoomRow[] | null) ?? []
     return rows.map((row) => ({

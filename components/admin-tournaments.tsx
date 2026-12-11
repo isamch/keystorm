@@ -1,8 +1,10 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
-import { CalendarDays, Diamond, Loader2, Pencil, Plus, Save, Sparkles, Trash2, Trophy, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { CalendarDays, Diamond, Loader2, Pencil, Plus, Save, Search, Sparkles, Trash2, Trophy, X } from 'lucide-react'
 
+import { AdminPagination, useAdminPagination } from '@/components/admin-controls'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { fetchAdminTexts, type AdminText } from '@/lib/admin-api'
 import {
   cancelTournament,
@@ -74,6 +76,10 @@ export function TournamentsPane() {
   const [notice, setNotice] = useState<string | null>(null)
   const [draft, setDraft] = useState<TournamentInput | null>(null)
   const [saving, setSaving] = useState(false)
+  const [query, setQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'all' | TournamentStatus>('all')
+  const [pendingCancel, setPendingCancel] = useState<TournamentSummary | null>(null)
+  const [cancelling, setCancelling] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -94,6 +100,22 @@ export function TournamentsPane() {
   useEffect(() => {
     void load()
   }, [load])
+
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    return rows.filter((row) => {
+      if (statusFilter !== 'all' && row.status !== statusFilter) return false
+      if (!needle) return true
+      return `${row.title} ${row.slug} ${row.description} ${row.status}`.toLowerCase().includes(needle)
+    })
+  }, [rows, query, statusFilter])
+
+  const { page, setPage, pageSize, setPageSize, offset, reset } = useAdminPagination(filtered.length, 8)
+  const visible = filtered.slice(offset, offset + pageSize)
+
+  useEffect(() => {
+    reset()
+  }, [query, statusFilter, reset])
 
   const startNew = () => {
     setDraft({ ...blank(), textId: texts[0]?.id ?? '' })
@@ -143,16 +165,19 @@ export function TournamentsPane() {
     await load()
   }
 
-  const cancel = async (row: TournamentSummary) => {
-    if (!window.confirm(`Cancel “${row.title}”? Entry fees will be refunded.`)) return
+  const cancel = async () => {
+    if (!pendingCancel) return
+    setCancelling(true)
     setError(null)
     setNotice(null)
-    const result = await cancelTournament(row.id)
+    const result = await cancelTournament(pendingCancel.id)
+    setCancelling(false)
     if (!result.ok) {
       setError(result.error)
       return
     }
     setNotice(`Tournament cancelled. Refunded ${result.refunded ?? 0} entries.`)
+    setPendingCancel(null)
     await load()
   }
 
@@ -343,57 +368,107 @@ export function TournamentsPane() {
             </div>
           </div>
         ) : (
-          <div className="divide-y divide-line/60">
-            {loading && rows.length === 0 ? (
-              <div className="flex items-center justify-center gap-2 px-5 py-10 text-xs text-mute">
-                <Loader2 className="h-4 w-4 animate-spin" /> Loading tournaments…
-              </div>
-            ) : rows.length === 0 ? (
-              <div className="px-5 py-10 text-center">
-                <Trophy className="mx-auto h-6 w-6 text-mute" />
-                <p className="mt-2 text-xs text-mute">No tournaments yet. Schedule the first one.</p>
-              </div>
-            ) : (
-              rows.map((row) => (
-                <div key={row.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold">{row.title}</p>
-                    <p className="truncate text-[11px] text-mute">
-                      /{row.slug} · {dateLabel(row.startsAt)} → {dateLabel(row.endsAt)}
-                    </p>
-                  </div>
-                  <span className="text-[11px] text-mute">{row.entries} joined</span>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-warm">
-                    <Sparkles className="h-3 w-3" /> {row.prizeSparks.toLocaleString()}
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-cold">
-                    <Diamond className="h-3 w-3" /> {row.prizeDiamonds.toLocaleString()}
-                  </span>
-                  <span
-                    className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${STATUS_STYLE[row.status]}`}
-                  >
-                    {row.status}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => startEdit(row)}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-xs font-semibold text-dim hover:text-fg"
-                  >
-                    <Pencil className="h-3.5 w-3.5" /> Edit
-                  </button>
-                  {(row.status === 'scheduled' || row.status === 'live') && (
+          <>
+            <div className="flex flex-wrap gap-2 border-b border-line px-5 py-3">
+              <label className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-mute" />
+                <input
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Search title, slug, or description"
+                  data-admin-search
+                  className="h-9 w-full rounded-lg border border-line bg-ink/60 pl-8 pr-3 text-sm text-fg outline-none placeholder:text-faint focus:border-warm/60"
+                />
+              </label>
+              <select
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value as 'all' | TournamentStatus)}
+                className="h-9 rounded-lg border border-line bg-ink/60 px-3 text-sm text-dim outline-none focus:border-warm/60"
+              >
+                <option value="all">All statuses</option>
+                <option value="scheduled">Scheduled</option>
+                <option value="live">Live</option>
+                <option value="finished">Finished</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+              {(query || statusFilter !== 'all') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery('')
+                    setStatusFilter('all')
+                  }}
+                  className="h-9 rounded-lg border border-line px-3 text-xs font-semibold text-mute transition-colors hover:text-fg"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            <div className="divide-y divide-line/60">
+              {loading && rows.length === 0 ? (
+                <div className="flex items-center justify-center gap-2 px-5 py-10 text-xs text-mute">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Loading tournaments…
+                </div>
+              ) : filtered.length === 0 ? (
+                <div className="px-5 py-10 text-center">
+                  <Trophy className="mx-auto h-6 w-6 text-mute" />
+                  <p className="mt-2 text-xs text-mute">
+                    {rows.length === 0 ? 'No tournaments yet. Schedule the first one.' : 'No tournaments match these filters.'}
+                  </p>
+                </div>
+              ) : (
+                visible.map((row) => (
+                  <div key={row.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold">{row.title}</p>
+                      <p className="truncate text-[11px] text-mute">
+                        /{row.slug} · {dateLabel(row.startsAt)} → {dateLabel(row.endsAt)}
+                      </p>
+                    </div>
+                    <span className="text-[11px] text-mute">{row.entries} joined</span>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-warm">
+                      <Sparkles className="h-3 w-3" /> {row.prizeSparks.toLocaleString()}
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-cold">
+                      <Diamond className="h-3 w-3" /> {row.prizeDiamonds.toLocaleString()}
+                    </span>
+                    <span
+                      className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${STATUS_STYLE[row.status]}`}
+                    >
+                      {row.status}
+                    </span>
                     <button
                       type="button"
-                      onClick={() => void cancel(row)}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-xs font-semibold text-mute hover:border-err/40 hover:text-err"
+                      onClick={() => startEdit(row)}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-xs font-semibold text-dim hover:text-fg"
                     >
-                      <Trash2 className="h-3.5 w-3.5" /> Cancel
+                      <Pencil className="h-3.5 w-3.5" /> Edit
                     </button>
-                  )}
-                </div>
-              ))
-            )}
-          </div>
+                    {(row.status === 'scheduled' || row.status === 'live') && (
+                      <button
+                        type="button"
+                        onClick={() => setPendingCancel(row)}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-xs font-semibold text-mute hover:border-err/40 hover:text-err"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> Cancel
+                      </button>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+            <AdminPagination
+              page={page}
+              pageSize={pageSize}
+              total={filtered.length}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size)
+                setPage(1)
+              }}
+              label="tournaments"
+            />
+          </>
         )}
 
         {notice && <p className="border-t border-line px-5 py-2 text-xs font-semibold text-ok">{notice}</p>}
@@ -411,6 +486,22 @@ export function TournamentsPane() {
           plus the collected diamond entry fees. Cancelling refunds every entry fee.
         </p>
       </section>
+
+      <ConfirmDialog
+        open={Boolean(pendingCancel)}
+        title="Cancel tournament?"
+        description={
+          pendingCancel
+            ? `“${pendingCancel.title}” will be cancelled and every entry fee will be refunded.`
+            : undefined
+        }
+        confirmLabel={cancelling ? 'Cancelling…' : 'Cancel tournament'}
+        cancelLabel="Keep tournament"
+        tone="danger"
+        busy={cancelling}
+        onClose={() => setPendingCancel(null)}
+        onConfirm={() => void cancel()}
+      />
     </div>
   )
 }

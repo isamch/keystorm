@@ -13,10 +13,33 @@ export const ADMIN_NAV: AdminNavItem[] = [
   { id: 'users', label: 'Users', href: '/admin/users', note: 'Roles, verification, and account status.' },
   { id: 'rooms', label: 'Rooms', href: '/admin/rooms', note: 'Live lobbies and room policy.' },
   { id: 'tournaments', label: 'Tournaments', href: '/admin/tournaments', note: 'Scheduled events, entry fees, and prize pools.' },
-  { id: 'content', label: 'Content', href: '/admin/content', note: 'Editorial pages and blog visibility.' },
+  { id: 'content', label: 'Content', href: '/admin/content/blog', note: 'Blog publishing and the in-game text corpus.' },
   { id: 'audit', label: 'Audit log', href: '/admin/audit', note: 'Who changed what, and when.' },
   { id: 'profile', label: 'Profile', href: '/admin/profile', note: 'Your admin identity and account access.' },
 ]
+
+export type AdminContentSection = 'blog' | 'texts'
+
+export type AdminContentSectionItem = {
+  id: AdminContentSection
+  label: string
+  href: string
+  note: string
+}
+
+export const ADMIN_CONTENT_SECTIONS: AdminContentSectionItem[] = [
+  { id: 'blog', label: 'Blog', href: '/admin/content/blog', note: 'Published articles and blog visibility.' },
+  { id: 'texts', label: 'Text corpus', href: '/admin/content/texts', note: 'Passages used by every game mode.' },
+]
+
+export function isContentSection(value: string): value is AdminContentSection {
+  return ADMIN_CONTENT_SECTIONS.some((section) => section.id === value)
+}
+
+export function contentSectionFromPath(pathname: string): AdminContentSection {
+  const match = pathname.match(/^\/admin\/content\/([^/]+)/)
+  return match && isContentSection(match[1]) ? match[1] : 'blog'
+}
 
 export type SettingsSection = 'arena' | 'modes' | 'practice' | 'rooms' | 'access' | 'economy' | 'flags'
 
