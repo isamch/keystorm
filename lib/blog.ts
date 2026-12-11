@@ -1,3 +1,5 @@
+import { EXTRA_BLOG_POSTS } from './blog-extra'
+
 export type BlogBlock =
   | { type: 'paragraph'; text: string }
   | { type: 'heading'; text: string }
@@ -19,7 +21,7 @@ export type BlogPost = {
   blocks: BlogBlock[]
 }
 
-export const BLOG_POSTS: BlogPost[] = [
+const CORE_BLOG_POSTS: BlogPost[] = [
   {
     slug: 'how-to-type-faster-without-losing-accuracy',
     title: 'How to type faster without losing accuracy',
@@ -397,6 +399,8 @@ export const BLOG_POSTS: BlogPost[] = [
     ],
   },
 ]
+
+export const BLOG_POSTS = [...CORE_BLOG_POSTS, ...EXTRA_BLOG_POSTS].sort((a, b) => b.date.localeCompare(a.date))
 
 export const BLOG_CATEGORIES = Array.from(new Set(BLOG_POSTS.map((post) => post.category)))
 
