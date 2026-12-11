@@ -34,6 +34,7 @@ import {
   Save,
   Search,
   ShieldCheck,
+  Sparkles,
   SlidersHorizontal,
   Trash2,
   Swords,
@@ -46,6 +47,7 @@ import {
 
 import { CosmicBackdrop } from '@/components/CosmicBackdrop'
 import { AdminPagination, useAdminPagination } from '@/components/admin-controls'
+import { EventsPane } from '@/components/admin-events'
 import { TournamentsPane } from '@/components/admin-tournaments'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { DiamondIcon, SparkIcon } from '@/components/economy/currency'
@@ -115,6 +117,7 @@ const TAB_ICONS: Record<AdminTab, typeof LayoutDashboard> = {
   users: Users,
   rooms: DoorOpen,
   tournaments: Trophy,
+  events: CalendarDays,
   content: BookOpen,
   audit: FileText,
   profile: UserRound,
@@ -696,6 +699,7 @@ export function AdminDashboard() {
                   activity={activity}
                   onOpenUsers={() => router.push('/admin/users')}
                   onOpenContent={() => router.push('/admin/content/blog')}
+                  onOpenEvents={() => router.push('/admin/events')}
                 />
               )}
               {tab === 'settings' && <SettingsPane form={form} setForm={setForm} section={settingsSection} />}
@@ -721,6 +725,7 @@ export function AdminDashboard() {
               )}
               {tab === 'rooms' && <RoomsPane rooms={rooms} closeRoom={closeRoom} settings={settings} />}
               {tab === 'tournaments' && <TournamentsPane />}
+              {tab === 'events' && <EventsPane />}
               {tab === 'content' &&
                 (contentSection === 'blog' ? (
                   <BlogPane form={form} setForm={setForm} />
@@ -751,6 +756,7 @@ function Overview({
   activity,
   onOpenUsers,
   onOpenContent,
+  onOpenEvents,
 }: {
   stats: { users: number; active: number; pending: number; suspended: number; liveRooms: number }
   rooms: Room[]
@@ -758,6 +764,7 @@ function Overview({
   activity: (AdminLog | UserEvent)[]
   onOpenUsers: () => void
   onOpenContent: () => void
+  onOpenEvents: () => void
 }) {
   return (
     <div className="mt-6 space-y-5">
@@ -831,6 +838,7 @@ function Overview({
           <Panel title="Quick actions" note="Admin shortcuts">
             <div className="grid gap-2">
               <QuickAction icon={UserPlus} label="Manage users" onClick={onOpenUsers} />
+              <QuickAction icon={Sparkles} label="Manage live events" onClick={onOpenEvents} />
               <QuickAction icon={BookOpen} label="Review blog content" onClick={onOpenContent} />
               <Link href="/play" className="flex items-center gap-3 rounded-lg border border-line bg-ink/30 px-3 py-2.5 text-sm font-semibold text-dim transition-colors hover:border-warm/40 hover:text-warm">
                 <ExternalLink className="h-4 w-4" /> Open the game

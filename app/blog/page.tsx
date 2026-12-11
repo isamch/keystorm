@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { ArrowRight, ArrowUpRight, BookOpen, Clock3 } from 'lucide-react'
 
 import { CosmicBackdrop } from '@/components/CosmicBackdrop'
+import { EventBanner } from '@/components/events/event-banner'
 import { TopBar } from '@/components/TopBar'
 import { BlogFooter } from '@/components/blog/blog-chrome'
 import { BLOG_CATEGORIES, BLOG_POSTS } from '@/lib/blog'
@@ -53,6 +54,7 @@ export default function BlogIndexPage() {
       <CosmicBackdrop active="play" />
       <div className="relative z-10">
         <TopBar active="play" />
+        <EventBanner />
         <main className="mx-auto w-full max-w-6xl px-5 pb-20 pt-12 sm:px-8 sm:pt-16">
           <div className="max-w-3xl">
             <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-warm">

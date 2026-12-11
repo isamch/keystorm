@@ -4,7 +4,7 @@ import { BLOG_POSTS } from '@/lib/blog'
 import { SITE_URL } from '@/lib/site'
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const staticRoutes = ['', '/play', '/play/free-play', '/play/daily', '/play/duel', '/play/battle-royale', '/play/rooms', '/leaderboard', '/blog']
+  const staticRoutes = ['', '/play', '/play/free-play', '/play/daily', '/play/duel', '/play/battle-royale', '/play/rooms', '/leaderboard', '/blog', '/events']
   const now = new Date()
 
   return [

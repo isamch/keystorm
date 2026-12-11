@@ -226,9 +226,22 @@ function describeAudit(row: AuditRow): AdminLog | UserEvent {
             ? 'Room closed'
             : row.key === 'arena_season_reset'
               ? 'Arena season reset'
-              : row.key
+              : row.key === 'event_create'
+                ? 'Event created'
+                : row.key === 'event_update'
+                  ? 'Event updated'
+                  : row.key === 'event_delete'
+                    ? 'Event deleted'
+                    : row.key
   const target = String(
-    after.handle ?? before.handle ?? after.code ?? before.code ?? after.email ?? '',
+    after.handle ??
+      before.handle ??
+      after.code ??
+      before.code ??
+      after.email ??
+      after.title ??
+      before.title ??
+      '',
   )
   let detail = ''
   if (row.key === 'user.role') detail = `${before.role ?? '—'} → ${after.role ?? '—'}`
@@ -237,6 +250,10 @@ function describeAudit(row: AuditRow): AdminLog | UserEvent {
   else if (row.key === 'room.closed') detail = `${before.status ?? '—'} → finished`
   else if (row.key === 'arena_season_reset')
     detail = `Season ${before.season ?? '—'} → ${after.season ?? '—'} · ${after.snapshots ?? 0} snapshots`
+  else if (row.key.startsWith('event_')) {
+    const multiplier = Number(after.rewardMultiplier)
+    detail = `${after.slug ? `/events/${after.slug}` : 'Event'} · ${after.status ?? 'draft'}${multiplier > 1 ? ` · ×${multiplier}` : ''}`
+  }
 
   return { id: row.id, actor: 'owner', target, action, detail, at }
 }

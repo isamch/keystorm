@@ -1,4 +1,5 @@
 import { CosmicBackdrop } from '@/components/CosmicBackdrop'
+import { EventBanner } from '@/components/events/event-banner'
 import { PlaySubnav } from '@/components/play/PlaySubnav'
 import { TopBar } from '@/components/TopBar'
 import type { NavKey } from '@/lib/types'
@@ -18,6 +19,7 @@ export function AppFrame({ active, quiet = false, guest = false, children }: Pro
 
       <div className="relative z-10 flex min-h-0 flex-1 flex-col">
         <TopBar active={active} quiet={quiet} guest={guest} />
+        <EventBanner />
         <PlaySubnav quiet={quiet} />
         {children}
       </div>

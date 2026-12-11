@@ -36,6 +36,7 @@ import type { AppNotification, NavKey } from '@/lib/types'
 
 const NAV = [
   { label: 'Play', href: '/play', match: '/play' },
+  { label: 'Events', href: '/events', match: '/events' },
   { label: 'Leaderboard', href: '/leaderboard', match: '/leaderboard' },
   { label: 'Blog', href: '/blog', match: '/blog' },
 ]

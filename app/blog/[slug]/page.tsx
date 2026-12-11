@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import { ArrowLeft, ArrowRight, Clock3, UserRound } from 'lucide-react'
 
 import { CosmicBackdrop } from '@/components/CosmicBackdrop'
+import { EventBanner } from '@/components/events/event-banner'
 import { TopBar } from '@/components/TopBar'
 import { ArticleBody } from '@/components/blog/article-body'
 import { BlogFooter } from '@/components/blog/blog-chrome'
@@ -89,6 +90,7 @@ export default async function BlogPostPage({ params }: { params: Promise<Params>
       <CosmicBackdrop active="play" />
       <div className="relative z-10">
         <TopBar active="play" />
+        <EventBanner />
         <main className="mx-auto w-full max-w-6xl px-5 pb-20 pt-10 sm:px-8 sm:pt-14">
           <Link href="/blog" className="inline-flex items-center gap-1.5 text-sm text-mute transition-colors hover:text-fg">
             <ArrowLeft className="h-4 w-4" />

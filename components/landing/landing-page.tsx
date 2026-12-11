@@ -3,6 +3,7 @@
 import { Hero } from './hero'
 import { TypingDemo } from './typing-demo'
 import { Reveal } from './reveal'
+import { EventBanner } from '@/components/events/event-banner'
 import { TopBar } from '@/components/TopBar'
 import {
   ArenaSection,
@@ -28,6 +29,7 @@ export function LandingPage() {
 
       <div className="relative z-10">
         <TopBar active="play" />
+        <EventBanner />
         <main>
           <Hero />
           <ScriptMarquee />
