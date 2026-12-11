@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 
+import { playNotificationSound } from '@/lib/sound'
 import { getSupabaseBrowserClient } from '@/lib/supabase/client'
 import { isSupabaseConfigured } from '@/lib/supabase/config'
 import type { AppNotification } from '@/lib/types'
@@ -91,6 +92,7 @@ export function useNotifications(userId?: string) {
         (payload: { new: unknown }) => {
           const item = normalize(payload.new)
           if (!item) return
+          playNotificationSound()
           setItems((prev) => (prev.some((row) => row.id === item.id) ? prev : [item, ...prev].slice(0, 20)))
         },
       )

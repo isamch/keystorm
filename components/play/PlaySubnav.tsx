@@ -32,7 +32,7 @@ export function PlaySubnav({ quiet = false }: { quiet?: boolean }) {
     >
       <nav
         aria-label="Play modes"
-        className="mx-auto flex w-full max-w-6xl flex-wrap gap-1 px-4 py-2 sm:flex-nowrap sm:px-8"
+        className="mx-auto flex w-full max-w-6xl items-center gap-1 overflow-x-auto px-4 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:px-8"
       >
         {MODES.map((mode) => {
           const active = mode.exact ? pathname === mode.href : pathname === mode.href || pathname.startsWith(`${mode.href}/`)
@@ -42,7 +42,7 @@ export function PlaySubnav({ quiet = false }: { quiet?: boolean }) {
               key={mode.href}
               href={mode.href}
               aria-current={active ? 'page' : undefined}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+              className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-3 py-2.5 text-xs font-semibold transition-colors ${
                 active ? 'bg-fg text-ink' : 'text-mute hover:bg-raise hover:text-fg'
               }`}
             >

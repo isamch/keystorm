@@ -111,6 +111,96 @@ function playSample(name: SoundName, gain = 1, rate = 1, pan = 0) {
   if (connect(source, gain, pan)) source.start()
 }
 
+function eventAudio() {
+  if (!loadUserSettings().eventSounds) return null
+  return audio()
+}
+
+function playToneSequence(
+  notes: { freq: number; at: number; duration: number; gain?: number; type?: OscillatorType }[],
+) {
+  const ctx = eventAudio()
+  if (!ctx) return
+  const out = master
+  if (!out) return
+  const now = ctx.currentTime
+
+  notes.forEach(({ freq, at, duration, gain = 0.1, type = 'sine' }) => {
+    const start = now + at
+    const osc = ctx.createOscillator()
+    const envelope = ctx.createGain()
+    osc.type = type
+    osc.frequency.setValueAtTime(freq, start)
+    envelope.gain.setValueAtTime(0.0001, start)
+    envelope.gain.exponentialRampToValueAtTime(gain, start + 0.018)
+    envelope.gain.exponentialRampToValueAtTime(0.0001, start + duration)
+    osc.connect(envelope)
+    envelope.connect(out)
+    osc.start(start)
+    osc.stop(start + duration + 0.02)
+  })
+}
+
+export function playNotificationSound() {
+  playToneSequence([
+    { freq: 880, at: 0, duration: 0.32, gain: 0.075, type: 'sine' },
+    { freq: 1108.73, at: 0.08, duration: 0.36, gain: 0.06, type: 'sine' },
+    { freq: 1318.51, at: 0.17, duration: 0.42, gain: 0.05, type: 'sine' },
+  ])
+}
+
+export function playClaimSound() {
+  playToneSequence([
+    { freq: 523.25, at: 0, duration: 0.24, gain: 0.085, type: 'triangle' },
+    { freq: 659.25, at: 0.075, duration: 0.26, gain: 0.09, type: 'triangle' },
+    { freq: 783.99, at: 0.15, duration: 0.3, gain: 0.095, type: 'triangle' },
+    { freq: 1046.5, at: 0.225, duration: 0.38, gain: 0.085, type: 'sine' },
+    { freq: 1567.98, at: 0.3, duration: 0.24, gain: 0.035, type: 'sine' },
+  ])
+}
+
+export function playJoinSound() {
+  playToneSequence([
+    { freq: 293.66, at: 0, duration: 0.22, gain: 0.08, type: 'triangle' },
+    { freq: 392, at: 0.08, duration: 0.24, gain: 0.085, type: 'triangle' },
+    { freq: 523.25, at: 0.16, duration: 0.32, gain: 0.09, type: 'triangle' },
+  ])
+}
+
+export function playReadySound() {
+  playToneSequence([
+    { freq: 659.25, at: 0, duration: 0.1, gain: 0.075, type: 'triangle' },
+    { freq: 987.77, at: 0.07, duration: 0.2, gain: 0.09, type: 'triangle' },
+  ])
+}
+
+export function playStartSound() {
+  playToneSequence([
+    { freq: 392, at: 0, duration: 0.2, gain: 0.085, type: 'triangle' },
+    { freq: 523.25, at: 0.09, duration: 0.22, gain: 0.09, type: 'triangle' },
+    { freq: 659.25, at: 0.18, duration: 0.26, gain: 0.095, type: 'triangle' },
+    { freq: 783.99, at: 0.27, duration: 0.42, gain: 0.09, type: 'sine' },
+  ])
+}
+
+export function playCountdownSound(step: number) {
+  if (step <= 0) {
+    playToneSequence([
+      { freq: 523.25, at: 0, duration: 0.18, gain: 0.1, type: 'triangle' },
+      { freq: 659.25, at: 0.07, duration: 0.2, gain: 0.1, type: 'triangle' },
+      { freq: 783.99, at: 0.14, duration: 0.24, gain: 0.11, type: 'triangle' },
+      { freq: 1046.5, at: 0.21, duration: 0.35, gain: 0.09, type: 'sine' },
+    ])
+    return
+  }
+
+  const freq = step >= 3 ? 440 : step === 2 ? 523.25 : 659.25
+  playToneSequence([
+    { freq, at: 0, duration: 0.16, gain: 0.105, type: 'triangle' },
+    { freq: freq * 2, at: 0, duration: 0.12, gain: 0.03, type: 'sine' },
+  ])
+}
+
 export function setSoundEnabled(value: boolean) {
   updateUserSettings({ soundEnabled: value })
 }

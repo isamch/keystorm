@@ -24,5 +24,5 @@ export function ResultRedirect({ guest = false }: { guest?: boolean }) {
     router.replace(`${ROUTE[last?.mode ?? 'daily']}${suffix}`)
   }, [ready, last, guest, router])
 
-  return <div className="min-h-screen bg-ink" />
+  return <div className="min-h-dvh bg-ink" />
 }

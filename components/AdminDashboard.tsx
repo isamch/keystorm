@@ -418,7 +418,7 @@ export function AdminDashboard() {
   const activity = [...logs, ...userLog].sort((a, b) => b.at - a.at).slice(0, 40)
 
   return (
-    <div className="relative flex h-screen flex-col text-fg">
+    <div className="relative flex h-dvh flex-col text-fg">
       <CosmicBackdrop active="admin" />
       <div className="relative z-10 flex min-h-0 flex-1">
         <aside

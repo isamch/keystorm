@@ -7,6 +7,7 @@ import { ArrowRight, Globe2, KeyRound, Lock, Plus, Users } from 'lucide-react'
 import { AccountGate } from '@/components/auth/account-gate'
 import { AppFrame } from '@/components/AppFrame'
 import { useSession } from '@/lib/session'
+import { playJoinSound } from '@/lib/sound'
 import {
   CATEGORY_LABELS,
   type Room,
@@ -63,6 +64,7 @@ export function RoomsBrowser() {
       setError(result.error)
       return
     }
+    playJoinSound()
     router.push(`/play/rooms/${result.room.roomCode}`)
   }
 
@@ -72,6 +74,7 @@ export function RoomsBrowser() {
       setError(result.error)
       return
     }
+    playJoinSound()
     router.push(`/play/rooms/${result.room.roomCode}`)
   }
 

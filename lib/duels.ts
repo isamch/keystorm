@@ -233,6 +233,28 @@ export async function findDuel(
   }
 }
 
+export async function createDuelChallenge(
+  handle: string,
+  duration = 60,
+  lang: Lang = 'en',
+): Promise<DuelResponse> {
+  if (!isSupabaseConfigured()) return unavailable()
+
+  try {
+    const supabase = getSupabaseBrowserClient()
+    const { data, error } = await supabase.rpc('create_duel_challenge', {
+      p_handle: handle,
+      p_duration: duration,
+      p_lang: lang,
+    })
+    if (error) return { match: null, error: error.message }
+    const match = normalizeDuelMatch(data)
+    return { match, error: match ? null : 'Could not read the challenge.' }
+  } catch (error) {
+    return failure(error, 'Could not send this challenge.')
+  }
+}
+
 export async function joinDuel(code: string): Promise<DuelResponse> {
   if (!isSupabaseConfigured()) return unavailable()
 

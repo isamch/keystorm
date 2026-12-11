@@ -573,7 +573,7 @@ export function FreePlay() {
                 </div>
               </div>
 
-              <div className="mt-4 grid shrink-0 gap-3 sm:grid-cols-4">
+              <div className="mt-4 grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
                 <Stat label="Time" value={`${engine.elapsed.toFixed(1)}s`} />
                 <Stat label="Live WPM" value={String(engine.live.wpm)} accent />
                 <Stat
@@ -730,9 +730,9 @@ function Stat({
   danger?: boolean
 }) {
   return (
-    <div className={`rounded-xl border bg-panel/65 px-4 py-3 ${danger ? 'border-err/40' : 'border-line'}`}>
+    <div className={`rounded-xl border bg-panel/65 px-3 py-2 sm:px-4 sm:py-3 ${danger ? 'border-err/40' : 'border-line'}`}>
       <p className="text-[10px] font-semibold uppercase tracking-wider text-mute">{label}</p>
-      <p className={`mt-1 font-mono text-2xl font-bold tabular ${danger ? 'text-err' : accent ? 'text-warm' : 'text-fg'}`}>
+      <p className={`mt-1 font-mono text-xl font-bold tabular sm:text-2xl ${danger ? 'text-err' : accent ? 'text-warm' : 'text-fg'}`}>
         {value}
       </p>
     </div>

@@ -18,7 +18,7 @@ import {
 
 export function LandingPage() {
   return (
-    <div className="relative min-h-screen text-fg">
+    <div className="relative min-h-dvh text-fg">
       <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden>
         <div className="landing-ambient absolute inset-0" />
         <div className="landing-dots absolute inset-0 opacity-50" />

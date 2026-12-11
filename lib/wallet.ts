@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS, loadSettings } from '@/lib/game'
 import { calculateDailyReward } from '@/lib/rewards'
 import { DEMO_WALLET } from '@/lib/mock-data'
 import { SESSION_EVENT, loadSession, saveSession } from '@/lib/session'
+import { playClaimSound } from '@/lib/sound'
 import { getSupabaseBrowserClient } from '@/lib/supabase/client'
 import { isSupabaseConfigured } from '@/lib/supabase/config'
 import type { RunReward, Wallet } from '@/lib/types'
@@ -41,6 +42,7 @@ export async function awardRun(
 
     const payload = (data ?? {}) as SupabaseReward
     window.dispatchEvent(new Event(SESSION_EVENT))
+    if (payload.awarded) playClaimSound()
 
     return {
       awarded: Boolean(payload.awarded),
@@ -78,6 +80,7 @@ export async function awardRun(
     sparks: session.wallet.sparks + reward.sparks,
   }
   saveSession({ ...session, wallet })
+  playClaimSound()
 
   return { awarded: true, ...reward, wallet }
 }

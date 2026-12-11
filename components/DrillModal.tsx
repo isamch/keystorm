@@ -42,7 +42,7 @@ export function DrillModal({ onClose }: { onClose: () => void }) {
         initial={{ opacity: 0, y: 12, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
-        className="relative flex max-h-[calc(100vh-2rem)] w-full max-w-2xl flex-col overflow-y-auto rounded-2xl border border-line bg-panel p-5 shadow-2xl sm:p-7"
+        className="relative flex max-h-[calc(100dvh-2rem)] w-full max-w-2xl flex-col overflow-y-auto rounded-2xl border border-line bg-panel p-5 shadow-2xl sm:p-7"
       >
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -60,7 +60,7 @@ export function DrillModal({ onClose }: { onClose: () => void }) {
           <button
             onClick={onClose}
             aria-label="Close drill"
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-line text-mute transition-colors duration-150 ease-out hover:bg-raise hover:text-fg"
+            className="relative grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-line text-mute transition-colors duration-150 ease-out after:absolute after:-inset-1.5 after:content-[''] hover:bg-raise hover:text-fg"
           >
             <X className="h-4 w-4" />
           </button>

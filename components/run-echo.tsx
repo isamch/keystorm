@@ -153,7 +153,7 @@ export function RunEcho({
         aria-modal="true"
         aria-labelledby="run-echo-title"
         aria-describedby={summary ? 'run-echo-summary' : undefined}
-        className={`relative w-full overflow-hidden rounded-t-3xl border bg-panel/95 shadow-[0_24px_80px_-28px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:max-w-lg sm:rounded-3xl ${
+        className={`relative max-h-[calc(100dvh-2rem)] w-full overflow-y-auto rounded-t-3xl border bg-panel/95 shadow-[0_24px_80px_-28px_rgba(0,0,0,0.9)] backdrop-blur-xl sm:max-h-[calc(100dvh-3rem)] sm:max-w-lg sm:rounded-3xl ${
           win ? 'border-warm/40' : 'border-line'
         }`}
       >
@@ -181,14 +181,14 @@ export function RunEcho({
           type="button"
           onClick={close}
           aria-label="Dismiss"
-          className="absolute right-3 top-3 z-10 grid h-8 w-8 place-items-center rounded-lg text-mute transition-colors hover:bg-raise hover:text-fg"
+          className="absolute right-3 top-3 z-10 grid h-8 w-8 place-items-center rounded-lg text-mute transition-colors after:absolute after:-inset-1.5 after:content-[''] hover:bg-raise hover:text-fg"
         >
           ✕
         </button>
 
         <div className="relative px-5 pb-5 pt-6 sm:px-7 sm:pt-7">
           {/* Header */}
-          <div className="flex items-start gap-3 pr-8">
+          <div className="flex items-start gap-3 pr-12">
             <span
               aria-hidden
               className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl text-xl font-black ${

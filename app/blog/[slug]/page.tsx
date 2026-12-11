@@ -85,7 +85,7 @@ export default async function BlogPostPage({ params }: { params: Promise<Params>
   }
 
   return (
-    <div className="relative min-h-screen text-fg">
+    <div className="relative min-h-dvh text-fg">
       <CosmicBackdrop active="play" />
       <div className="relative z-10">
         <TopBar active="play" />

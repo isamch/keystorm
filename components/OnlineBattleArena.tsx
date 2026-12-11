@@ -9,6 +9,7 @@ import { ArrowLeft, Crown, Play, RotateCcw, Sparkles, Timer, Trophy, Users } fro
 import { AppFrame } from '@/components/AppFrame'
 import { TypingStage } from '@/components/play/TypingStage'
 import { RaceTrack } from '@/components/race-ui'
+import { useToast } from '@/components/toast'
 
 import { useLastRun } from '@/app/providers'
 import { useTyping, type RunStats } from '@/hooks/use-typing'
@@ -29,7 +30,7 @@ import {
 } from '@/lib/arena'
 import { divisionFor } from '@/lib/duels'
 import { useGameSettings } from '@/lib/game'
-import { playFinishSound, playLoseSound } from '@/lib/sound'
+import { playCountdownSound, playFinishSound, playJoinSound, playLoseSound } from '@/lib/sound'
 import { useSession } from '@/lib/session'
 import type { LastRun, Opponent, RunReward } from '@/lib/types'
 
@@ -210,6 +211,7 @@ export function OnlineBattleArena() {
   const { session, ready } = useSession()
   const { settings } = useGameSettings()
   const { setLast } = useLastRun()
+  const { toast } = useToast()
 
   const [match, setMatch] = useState<ArenaMatch | null>(null)
   const [timing, setTiming] = useState<Timing>({
@@ -234,6 +236,8 @@ export function OnlineBattleArena() {
   const joinedRef = useRef(false)
   const lastRoundRef = useRef(0)
   const rewardedRef = useRef(false)
+  const wasCountdownRef = useRef(false)
+  const entryBotsRef = useRef<Map<string, boolean>>(new Map())
   const forfeitRef = useRef<() => void>(() => {})
   const applyRef = useRef<(next: ArenaMatch) => void>(() => {})
 
@@ -291,6 +295,7 @@ export function OnlineBattleArena() {
         setError(failure ?? 'Could not start the arena.')
         return
       }
+      playJoinSound()
       applyRef.current(found)
     })
   }
@@ -363,6 +368,12 @@ export function OnlineBattleArena() {
   }, [])
 
   useEffect(() => {
+    if (phase === 'countdown' && count >= 1 && count <= 3) playCountdownSound(count)
+    if (phase === 'racing' && wasCountdownRef.current) playCountdownSound(0)
+    wasCountdownRef.current = phase === 'countdown'
+  }, [phase, count])
+
+  useEffect(() => {
     if (!ready || !session || joinedRef.current) return
     joinedRef.current = true
     resume()
@@ -376,6 +387,28 @@ export function OnlineBattleArena() {
       engineRef.current.reset()
     }
   }, [match?.round])
+
+  useEffect(() => {
+    if (!match) return
+    const previous = entryBotsRef.current
+    if (previous.size === 0) {
+      entryBotsRef.current = new Map(match.entries.map((entry) => [entry.id, entry.isBot]))
+      return
+    }
+
+    for (const entry of match.entries) {
+      if (previous.get(entry.id) === false && entry.isBot) {
+        toast({
+          tone: 'warn',
+          title: `${entry.handle} left`,
+          description: 'A 15 WPM bot took over their arena seat.',
+          sound: 'ring',
+        })
+      }
+    }
+
+    entryBotsRef.current = new Map(match.entries.map((entry) => [entry.id, entry.isBot]))
+  }, [match?.entries, toast])
 
   useEffect(() => {
     if (!match) return
@@ -412,6 +445,18 @@ export function OnlineBattleArena() {
       if (matchRef.current?.status === 'waiting') void leaveArena(id)
     }
   }, [match?.id, match?.status])
+
+  // Closing or navigating away during a live round hands the seat to a bot.
+  useEffect(() => {
+    if (!match || !meAlive) return
+    if (match.status !== 'live' && match.status !== 'round_end') return
+    const id = match.id
+    const onHide = () => {
+      void forfeitArena(id)
+    }
+    window.addEventListener('pagehide', onHide)
+    return () => window.removeEventListener('pagehide', onHide)
+  }, [match?.id, match?.status, meAlive])
 
   useEffect(() => {
     if (!match || match.status !== 'live' || !meAlive) return
@@ -590,12 +635,12 @@ export function OnlineBattleArena() {
     const current = matchRef.current
     if (!current || current.status !== 'live' || !meAlive) return
     setError(null)
-    void forfeitArena(current.id).then(({ match: next, error: failure }) => {
-      if (failure || !next) {
-        setError(failure ?? 'Could not forfeit the arena.')
+    void forfeitArena(current.id).then((result) => {
+      if (!result.ok) {
+        setError(result.error)
         return
       }
-      applyRef.current(next)
+      router.push('/play')
     })
   }
   forfeitRef.current = forfeit
@@ -1004,7 +1049,9 @@ export function OnlineBattleArena() {
                     transition={{ type: 'spring', stiffness: 420, damping: 34 }}
                   >
                     <RaceTrack
-                      label={`${row.entry.handle}${row.entry.isMe ? ' (you)' : ''}`}
+                      label={`${row.entry.handle}${
+                        row.entry.isMe ? ' (you)' : row.entry.isBot ? ` (bot ${row.entry.botWpm} WPM)` : ''
+                      }`}
                       tone={row.entry.isMe ? 'warm' : 'cold'}
                       progress={row.progress}
                       wpm={row.wpm}
@@ -1049,6 +1096,7 @@ export function OnlineBattleArena() {
                     <span className="min-w-0 flex-1 truncate font-semibold">
                       {entry.handle}
                       {entry.isMe && <span className="ml-1 text-warm">you</span>}
+                      {entry.isBot && <span className="ml-1 text-cold">bot</span>}
                     </span>
                     <span className="tabular font-mono text-sm">{Math.round(score.netWpm)} wpm</span>
                     <span
@@ -1239,7 +1287,7 @@ export function OnlineBattleArena() {
                           </div>
                           <p className="mt-1 w-full truncate text-[11px] font-semibold">
                             {entry.handle}
-                            {entry.isMe ? ' · you' : ''}
+                            {entry.isMe ? ' · you' : entry.isBot ? ' · bot' : ''}
                           </p>
                           <p className="tabular text-[10px] text-mute">{entry.totalScore} pts</p>
                           <div

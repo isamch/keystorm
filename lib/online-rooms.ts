@@ -34,6 +34,8 @@ export type OnlinePlayer = {
   flag: string
   ready: boolean
   isHost: boolean
+  isBot: boolean
+  botWpm: number
   totalScore: number
   joinedAt: string
 }
@@ -54,6 +56,7 @@ export type OnlineResult = {
   mistakes: number
   seconds: number
   score: number
+  isBot: boolean
 }
 
 export type OnlineStanding = {
@@ -71,6 +74,14 @@ export type OnlineRoomState = {
   round: OnlineRound | null
   results: OnlineResult[]
   allResults: OnlineResult[]
+}
+
+export type OnlineRoomClosure = {
+  roomId: string
+  code: string
+  hostHandle: string | null
+  reason: string
+  createdAt: string
 }
 
 type RoomRow = {
@@ -98,6 +109,8 @@ type PlayerRow = {
   flag: string
   ready: boolean
   is_host: boolean
+  is_bot?: boolean
+  bot_wpm?: number
   total_score: number
   joined_at: string
 }
@@ -118,6 +131,15 @@ type ResultRow = {
   mistakes: number
   seconds: number
   score: number
+  is_bot?: boolean
+}
+
+type ClosureRow = {
+  room_id: string
+  code: string
+  host_handle?: string | null
+  reason: string
+  created_at: string
 }
 
 export type OnlineFailure = { ok: false; error: string }
@@ -165,8 +187,20 @@ function mapPlayer(row: PlayerRow): OnlinePlayer {
     flag: row.flag,
     ready: row.ready,
     isHost: row.is_host,
+    isBot: row.is_bot === true,
+    botWpm: Math.max(0, Math.round(Number(row.bot_wpm ?? 0))),
     totalScore: row.total_score,
     joinedAt: row.joined_at,
+  }
+}
+
+function mapClosure(row: ClosureRow): OnlineRoomClosure {
+  return {
+    roomId: row.room_id,
+    code: row.code,
+    hostHandle: row.host_handle ?? null,
+    reason: row.reason,
+    createdAt: row.created_at,
   }
 }
 
@@ -189,6 +223,7 @@ function mapResult(row: ResultRow): OnlineResult {
     mistakes: row.mistakes,
     seconds: Number(row.seconds),
     score: row.score,
+    isBot: row.is_bot === true,
   }
 }
 
@@ -213,6 +248,7 @@ export async function fetchPublicRooms(): Promise<{ rooms: OnlineRoom[]; error: 
   if (!isSupabaseConfigured()) return { rooms: [], error: null }
 
   const supabase = getSupabaseBrowserClient()
+  await supabase.rpc('cleanup_stale_rooms')
   const { data, error } = await supabase
     .from('room_summaries')
     .select('*')
@@ -226,8 +262,17 @@ export async function fetchPublicRooms(): Promise<{ rooms: OnlineRoom[]; error: 
   return { rooms: ((data ?? []) as RoomRow[]).map(mapRoom), error: null }
 }
 
-export async function fetchOnlineRoom(code: string): Promise<{ state: OnlineRoomState | null; error: string | null }> {
-  if (!isSupabaseConfigured()) return { state: null, error: null }
+export async function heartbeatOnlineRoom(roomId: string): Promise<void> {
+  if (!isSupabaseConfigured()) return
+
+  const supabase = getSupabaseBrowserClient()
+  await supabase.rpc('room_heartbeat', { p_room_id: roomId })
+}
+
+export async function fetchOnlineRoom(
+  code: string,
+): Promise<{ state: OnlineRoomState | null; closure: OnlineRoomClosure | null; error: string | null }> {
+  if (!isSupabaseConfigured()) return { state: null, closure: null, error: null }
 
   const supabase = getSupabaseBrowserClient()
   const { data: roomRow, error: roomError } = await supabase
@@ -236,12 +281,26 @@ export async function fetchOnlineRoom(code: string): Promise<{ state: OnlineRoom
     .eq('code', code.trim())
     .maybeSingle()
 
-  if (roomError) return { state: null, error: roomError.message }
-  if (!roomRow) return { state: null, error: null }
+  if (roomError) return { state: null, closure: null, error: roomError.message }
+  if (!roomRow) {
+    const { data: closureRow } = await supabase
+      .from('room_closures')
+      .select('*')
+      .eq('code', code.trim())
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+
+    return {
+      state: null,
+      closure: closureRow ? mapClosure(closureRow as ClosureRow) : null,
+      error: null,
+    }
+  }
 
   const room = mapRoom(roomRow as RoomRow)
 
-  const [playersRes, roundRes, resultsRes, secretRes] = await Promise.all([
+  const [playersRes, roundRes, resultsRes, botResultsRes, secretRes] = await Promise.all([
     supabase.from('room_players').select('*').eq('room_id', room.id).order('joined_at', { ascending: true }),
     supabase
       .from('room_rounds')
@@ -250,15 +309,22 @@ export async function fetchOnlineRoom(code: string): Promise<{ state: OnlineRoom
       .eq('round_no', room.currentRound)
       .maybeSingle(),
     supabase.from('room_results').select('*').eq('room_id', room.id),
+    supabase.from('room_bot_results').select('*').eq('room_id', room.id),
     supabase.from('room_secrets').select('private_code').eq('room_id', room.id).maybeSingle(),
   ])
 
-  if (playersRes.error) return { state: null, error: playersRes.error.message }
-  if (roundRes.error) return { state: null, error: roundRes.error.message }
-  if (resultsRes.error) return { state: null, error: resultsRes.error.message }
+  if (playersRes.error) return { state: null, closure: null, error: playersRes.error.message }
+  if (roundRes.error) return { state: null, closure: null, error: roundRes.error.message }
+  if (resultsRes.error) return { state: null, closure: null, error: resultsRes.error.message }
+  if (botResultsRes.error) return { state: null, closure: null, error: botResultsRes.error.message }
 
   const players = ((playersRes.data ?? []) as PlayerRow[]).map(mapPlayer)
-  const allResults = ((resultsRes.data ?? []) as ResultRow[]).map(mapResult)
+  const allResults = [
+    ...((resultsRes.data ?? []) as ResultRow[]).map(mapResult),
+    ...((botResultsRes.data ?? []) as ResultRow[]).map((row) =>
+      mapResult({ ...row, is_bot: true }),
+    ),
+  ]
   const round = roundRes.data ? mapRound(roundRes.data as RoundRow) : null
   const results = round ? allResults.filter((result) => result.roundNo === round.roundNo) : []
   const privateCode = secretRes.data
@@ -267,6 +333,7 @@ export async function fetchOnlineRoom(code: string): Promise<{ state: OnlineRoom
 
   return {
     state: { room, players, privateCode, round, results, allResults },
+    closure: null,
     error: null,
   }
 }
@@ -470,6 +537,16 @@ export function subscribeOnlineRoom(roomId: string, onChange: () => void) {
     .on(
       'postgres_changes',
       { event: '*', schema: 'public', table: 'room_results', filter: `room_id=eq.${roomId}` },
+      onChange,
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'room_bot_results', filter: `room_id=eq.${roomId}` },
+      onChange,
+    )
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'room_closures', filter: `room_id=eq.${roomId}` },
       onChange,
     )
     .subscribe()

@@ -7,6 +7,7 @@ export type UserSettings = {
   volume: number
   keyboardSounds: boolean
   finishSounds: boolean
+  eventSounds: boolean
   showKeyboard: boolean
 }
 
@@ -15,6 +16,7 @@ export const DEFAULT_USER_SETTINGS: UserSettings = {
   volume: 72,
   keyboardSounds: true,
   finishSounds: true,
+  eventSounds: true,
   showKeyboard: true,
 }
 
@@ -32,6 +34,7 @@ export function loadUserSettings(): UserSettings {
       volume: Math.max(0, Math.min(100, Number(saved.volume ?? DEFAULT_USER_SETTINGS.volume))),
       keyboardSounds: saved.keyboardSounds ?? DEFAULT_USER_SETTINGS.keyboardSounds,
       finishSounds: saved.finishSounds ?? DEFAULT_USER_SETTINGS.finishSounds,
+      eventSounds: saved.eventSounds ?? DEFAULT_USER_SETTINGS.eventSounds,
       showKeyboard: saved.showKeyboard ?? DEFAULT_USER_SETTINGS.showKeyboard,
     }
   } catch {

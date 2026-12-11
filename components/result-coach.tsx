@@ -35,7 +35,7 @@ export function ResultCoach({ guest = false, modeOverride }: Props) {
   }, [])
 
   if (!ready) {
-    return <div className="h-screen bg-ink" />
+    return <div className="h-dvh bg-ink" />
   }
 
   const mode = modeOverride ?? last?.mode ?? 'daily'

@@ -314,17 +314,22 @@ export async function leaveArena(matchId: string): Promise<boolean> {
   }
 }
 
-export async function forfeitArena(matchId: string): Promise<ArenaResponse> {
-  if (!isSupabaseConfigured()) return unavailable()
+export async function forfeitArena(
+  matchId: string,
+): Promise<{ ok: true; converted: boolean } | { ok: false; error: string }> {
+  if (!isSupabaseConfigured()) return { ok: false, error: 'Online arenas need a configured backend.' }
 
   try {
     const supabase = getSupabaseBrowserClient()
     const { data, error } = await supabase.rpc('forfeit_arena', { p_match_id: matchId })
-    if (error) return { match: null, error: error.message }
-    const match = normalizeArenaMatch(data)
-    return { match, error: match ? null : 'Could not forfeit the arena.' }
+    if (error) return { ok: false, error: error.message }
+    const payload = (data ?? {}) as { converted?: boolean }
+    return { ok: true, converted: Boolean(payload.converted) }
   } catch (error) {
-    return failure(error, 'Could not forfeit the arena.')
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : 'Could not leave the arena.',
+    }
   }
 }
 

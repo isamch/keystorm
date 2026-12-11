@@ -15,6 +15,7 @@ import {
   type OnlineRoom,
 } from '@/lib/online-rooms'
 import { useSession } from '@/lib/session'
+import { playJoinSound } from '@/lib/sound'
 
 export function OnlineRoomsBrowser() {
   const router = useRouter()
@@ -96,6 +97,7 @@ export function OnlineRoomsBrowser() {
       setError(result.error)
       return
     }
+    playJoinSound()
     router.push(`/play/rooms/${result.code}`)
   }
 
@@ -108,6 +110,7 @@ export function OnlineRoomsBrowser() {
       setError(result.error)
       return
     }
+    playJoinSound()
     router.push(`/play/rooms/${result.code}`)
   }
 

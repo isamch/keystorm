@@ -422,6 +422,43 @@ body {
   display: none;
 }
 
+/* Modern, low-contrast scrollbars for app panels and modals. */
+html,
+body,
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--color-mute) 55%, transparent) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-mute) 45%, transparent);
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--color-mute) 70%, transparent);
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.scrollbar-elegant {
+  scrollbar-gutter: stable;
+}
+
 /* Keep the on-screen keyboard compact when vertical space is tight. */
 @media (min-width: 640px) and (max-height: 800px) {
   .keyboard-shell {

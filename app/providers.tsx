@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 
 import { GlobalSoundLayer } from '@/components/GlobalSoundLayer'
+import { ToastProvider } from '@/components/toast'
 import type { LastRun } from '@/lib/types'
 
 type RunContextValue = {
@@ -43,10 +44,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
   }, [])
 
   return (
-    <RunContext.Provider value={{ last, ready, setLast, clear }}>
-      {children}
-      <GlobalSoundLayer />
-    </RunContext.Provider>
+    <ToastProvider>
+      <RunContext.Provider value={{ last, ready, setLast, clear }}>
+        {children}
+        <GlobalSoundLayer />
+      </RunContext.Provider>
+    </ToastProvider>
   )
 }
 

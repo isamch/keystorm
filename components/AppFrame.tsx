@@ -13,7 +13,7 @@ type Props = {
 /** Shared chrome for every in-app screen: ambient backdrop, top bar, full-height shell. */
 export function AppFrame({ active, quiet = false, guest = false, children }: Props) {
   return (
-    <div className="relative flex h-screen flex-col text-fg">
+    <div className="relative flex h-dvh flex-col overflow-x-clip text-fg">
       <CosmicBackdrop active={active} quiet={quiet} />
 
       <div className="relative z-10 flex min-h-0 flex-1 flex-col">

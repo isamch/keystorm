@@ -13,7 +13,14 @@ import { RaceCountdown, RaceStat, RaceTrack } from '@/components/race-ui'
 import { useTyping } from '@/hooks/use-typing'
 import { ME } from '@/lib/mock-data'
 import { useSession } from '@/lib/session'
-import { playFinishSound, playLoseSound } from '@/lib/sound'
+import {
+  playFinishSound,
+  playJoinSound,
+  playLoseSound,
+  playNotificationSound,
+  playReadySound,
+  playStartSound,
+} from '@/lib/sound'
 import {
   ARENA_TEXTS,
   type Room,
@@ -116,6 +123,7 @@ export function RoomLobby({ roomCode }: { roomCode: string }) {
       return
     }
     setError(null)
+    playJoinSound()
     setRoom(result.room)
   }
 
@@ -126,6 +134,7 @@ export function RoomLobby({ roomCode }: { roomCode: string }) {
       return
     }
     setError(null)
+    playStartSound()
     setRoom(result.room)
   }
 
@@ -152,6 +161,7 @@ export function RoomLobby({ roomCode }: { roomCode: string }) {
     }
     setError(null)
     setRoom(result.room)
+    playNotificationSound()
     setRinged(true)
     window.setTimeout(() => setRinged(false), 6000)
     window.setTimeout(() => {
@@ -305,7 +315,10 @@ export function RoomLobby({ roomCode }: { roomCode: string }) {
                       type="button"
                       onClick={() => {
                         const next = toggleReady(room.roomCode)
-                        if (next) setRoom(next)
+                        if (next) {
+                          playReadySound()
+                          setRoom(next)
+                        }
                       }}
                       className={`w-full rounded-lg px-4 py-2.5 text-sm font-bold ${
                         me.ready

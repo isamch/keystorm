@@ -163,9 +163,9 @@ export function AuthScreen({ mode, next }: { mode: AuthMode; next?: string }) {
   }
 
   return (
-    <div className="relative min-h-screen text-fg">
+    <div className="relative min-h-dvh text-fg">
       <CosmicBackdrop active="play" />
-      <div className="relative z-10 flex min-h-screen flex-col">
+      <div className="relative z-10 flex min-h-dvh flex-col">
         <TopBar active="play" />
 
         <main className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-12 px-5 py-10 sm:px-8 lg:grid-cols-[1fr_460px] lg:py-16">

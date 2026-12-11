@@ -2,12 +2,26 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Check, Lock, Palette, ShoppingBag, Sparkles, Type, UserRound } from 'lucide-react'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  Lock,
+  Palette,
+  ShoppingBag,
+  Sparkles,
+  Type,
+  UserRound,
+  X,
+} from 'lucide-react'
 
 import { AppFrame } from '@/components/AppFrame'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { CurrencyBadge } from '@/components/economy/currency'
 import { frameRingClass } from '@/lib/cosmetics'
 import { SESSION_EVENT, useSession } from '@/lib/session'
+import { playClaimSound, playReadySound } from '@/lib/sound'
 import {
   equipStoreItem,
   getStoreState,
@@ -20,6 +34,8 @@ import {
 } from '@/lib/store'
 
 type StoreTab = 'all' | StoreItemKind
+type PendingAction = { action: 'buy' | 'equip' | 'remove'; item: StoreItem }
+type Toast = { tone: 'ok' | 'err'; message: string }
 
 const TABS: { id: StoreTab; label: string; icon: typeof Sparkles }[] = [
   { id: 'all', label: 'All', icon: ShoppingBag },
@@ -35,14 +51,21 @@ const RARITY_STYLES: Record<StoreRarity, string> = {
   legendary: 'border-fuchsia-400/40 bg-fuchsia-400/[0.08] text-fuchsia-300',
 }
 
+const KIND_LABEL: Record<StoreItemKind, string> = {
+  title: 'Title',
+  color: 'Name colour',
+  frame: 'Avatar frame',
+}
+
 export function Store() {
   const { session, ready } = useSession()
+  const reduce = useReducedMotion()
   const [state, setState] = useState<StoreState | null>(null)
   const [loading, setLoading] = useState(true)
   const [tab, setTab] = useState<StoreTab>('all')
   const [busy, setBusy] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [pending, setPending] = useState<PendingAction | null>(null)
+  const [toast, setToast] = useState<Toast | null>(null)
 
   useEffect(() => {
     let active = true
@@ -57,62 +80,84 @@ export function Store() {
     }
   }, [session?.id])
 
+  useEffect(() => {
+    if (!toast) return
+    const timer = window.setTimeout(() => setToast(null), 4200)
+    return () => window.clearTimeout(timer)
+  }, [toast])
+
   const signedIn = Boolean(session)
   const wallet = state?.wallet ?? session?.wallet ?? { sparks: 0, diamonds: 0 }
   const items = state?.items ?? []
   const filtered = tab === 'all' ? items : items.filter((item) => item.kind === tab)
+  const equippedSlots = (['title', 'color', 'frame'] as const).map((kind) => ({
+    kind,
+    item: items.find((item) => item.id === state?.equipped[kind]),
+  }))
 
-  const handleResult = (next: StoreState | null, message: string, detail: string | null) => {
-    if (next) setState(next)
-    if (detail) {
-      setError(detail)
-      setNotice(null)
+  const runAction = async () => {
+    if (!pending || busy) return
+    const { action, item } = pending
+    setBusy(`${action}:${item.id}`)
+    const result =
+      action === 'buy'
+        ? await purchaseStoreItem(item.id)
+        : action === 'equip'
+          ? await equipStoreItem(item.id)
+          : await unequipStoreKind(item.kind)
+    setBusy(null)
+    setPending(null)
+
+    if (result.error) {
+      setToast({ tone: 'err', message: result.error })
       return
     }
-    setError(null)
-    setNotice(message)
+
+    if (result.state) setState(result.state)
+    if (action === 'buy') playClaimSound()
+    else if (action === 'equip') playReadySound()
+    setToast({
+      tone: 'ok',
+      message:
+        action === 'buy'
+          ? `${item.name} is now yours.`
+          : action === 'equip'
+            ? `${item.name} equipped.`
+            : `${item.name} removed.`,
+    })
     window.dispatchEvent(new Event(SESSION_EVENT))
   }
 
-  const buy = async (item: StoreItem) => {
-    setBusy(item.id)
-    const result = await purchaseStoreItem(item.id)
-    setBusy(null)
-    handleResult(result.state, `${item.name} unlocked.`, result.error)
-  }
-
-  const equip = async (item: StoreItem) => {
-    setBusy(item.id)
-    const result = await equipStoreItem(item.id)
-    setBusy(null)
-    handleResult(result.state, `${item.name} equipped.`, result.error)
-  }
-
-  const remove = async (kind: StoreItemKind, name: string) => {
-    setBusy(kind)
-    const result = await unequipStoreKind(kind)
-    setBusy(null)
-    handleResult(result.state, `${name} removed.`, result.error)
-  }
+  const equippedName = pending
+    ? items.find((item) => item.id === state?.equipped[pending.item.kind])?.name
+    : null
+  const nextSparks = pending ? wallet.sparks - pending.item.priceSparks : wallet.sparks
+  const nextDiamonds = pending ? wallet.diamonds - pending.item.priceDiamonds : wallet.diamonds
 
   return (
     <AppFrame active="store">
       <main className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-6xl px-5 py-8 sm:px-8 sm:py-12">
-          <header className="flex flex-col gap-5 border-b border-line pb-8 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <p className="flex items-center gap-2 text-sm font-medium text-mute">
-                <ShoppingBag className="h-4 w-4 text-warm" /> Cosmetics
-              </p>
-              <h1 className="mt-2 text-4xl font-black tracking-tight sm:text-5xl">Store</h1>
-              <p className="mt-3 max-w-xl text-base leading-relaxed text-dim">
-                Spend sparks and diamonds on permanent titles, name colours, and avatar frames. Equip one
-                item per slot; nothing here ever expires.
-              </p>
-            </div>
-            <div className="flex items-center gap-2" aria-label="Your wallet">
-              <CurrencyBadge kind="sparks" value={wallet.sparks} />
-              <CurrencyBadge kind="diamonds" value={wallet.diamonds} />
+          <header className="relative overflow-hidden rounded-3xl border border-line bg-gradient-to-br from-panel/80 via-panel/35 to-ink/10 p-6 sm:p-8">
+            <div
+              aria-hidden
+              className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-warm/10 blur-3xl"
+            />
+            <div className="relative flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <p className="flex items-center gap-2 text-sm font-medium text-mute">
+                  <ShoppingBag className="h-4 w-4 text-warm" /> Cosmetics
+                </p>
+                <h1 className="mt-2 text-4xl font-black tracking-tight sm:text-5xl">Store</h1>
+                <p className="mt-3 max-w-xl text-base leading-relaxed text-dim">
+                  Spend sparks and diamonds on permanent titles, name colours, and avatar frames. Equip one
+                  item per slot; nothing here ever expires.
+                </p>
+              </div>
+              <div className="flex items-center gap-2" aria-label="Your wallet">
+                <CurrencyBadge kind="sparks" value={wallet.sparks} />
+                <CurrencyBadge kind="diamonds" value={wallet.diamonds} />
+              </div>
             </div>
           </header>
 
@@ -140,9 +185,36 @@ export function Store() {
             </div>
           ) : (
             <>
-              <div className="mt-8 flex flex-wrap items-center gap-2" role="tablist" aria-label="Store categories">
+              <div className="mt-5 grid gap-3 sm:grid-cols-3">
+                {equippedSlots.map((slot) => {
+                  const Icon = slot.kind === 'title' ? Type : slot.kind === 'color' ? Palette : UserRound
+                  return (
+                    <div
+                      key={slot.kind}
+                      className="flex items-center gap-3 rounded-xl border border-line bg-panel/40 px-4 py-3"
+                    >
+                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-line bg-ink/30 text-mute">
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-mute">
+                          {KIND_LABEL[slot.kind]}
+                        </p>
+                        <p className={`truncate text-sm font-semibold ${slot.item ? 'text-fg' : 'text-faint'}`}>
+                          {slot.item?.name ?? 'Empty slot'}
+                        </p>
+                      </div>
+                      {slot.item && <Check className="ml-auto h-4 w-4 shrink-0 text-ok" aria-label="Equipped" />}
+                    </div>
+                  )
+                })}
+              </div>
+
+              <div className="mt-6 flex flex-wrap items-center gap-2" role="tablist" aria-label="Store categories">
                 {TABS.map((entry) => {
                   const Icon = entry.icon
+                  const count =
+                    entry.id === 'all' ? items.length : items.filter((item) => item.kind === entry.id).length
                   return (
                     <button
                       key={entry.id}
@@ -158,6 +230,7 @@ export function Store() {
                     >
                       <Icon className="h-3.5 w-3.5" />
                       {entry.label}
+                      <span className="font-mono text-[10px] opacity-60">{count}</span>
                     </button>
                   )
                 })}
@@ -166,26 +239,31 @@ export function Store() {
                 </span>
               </div>
 
-              {error && (
-                <p className="mt-4 rounded-xl border border-err/30 bg-err/10 px-3 py-2 text-sm text-err">{error}</p>
-              )}
-              {notice && !error && (
-                <p className="mt-4 rounded-xl border border-ok/30 bg-ok/10 px-3 py-2 text-sm text-ok">{notice}</p>
-              )}
-
               <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" role="tabpanel">
-                {filtered.map((item) => {
+                {filtered.map((item, index) => {
                   const owned = state.owned.includes(item.id)
                   const equipped = state.equipped[item.kind] === item.id
                   const canAfford =
                     wallet.sparks >= item.priceSparks && wallet.diamonds >= item.priceDiamonds
-                  const working = busy === item.id || (busy === item.kind && equipped)
+                  const working =
+                    busy === `buy:${item.id}` ||
+                    busy === `equip:${item.id}` ||
+                    busy === `remove:${item.id}`
 
                   return (
-                    <article
+                    <motion.article
                       key={item.id}
-                      className={`flex flex-col rounded-2xl border bg-panel/60 p-5 transition-colors ${
-                        equipped ? 'border-warm/50' : 'border-line'
+                      layout
+                      initial={reduce ? false : { opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{
+                        duration: reduce ? 0 : 0.24,
+                        delay: reduce ? 0 : Math.min(index * 0.025, 0.2),
+                        ease: [0.23, 1, 0.32, 1],
+                      }}
+                      whileHover={reduce ? undefined : { y: -3 }}
+                      className={`group flex flex-col rounded-2xl border bg-panel/60 p-5 transition-colors ${
+                        equipped ? 'border-warm/50 bg-warm/[0.03]' : 'border-line'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -203,7 +281,7 @@ export function Store() {
                         ) : null}
                       </div>
 
-                      <div className="mt-4 flex min-h-24 items-center justify-center rounded-xl border border-line bg-ink/40 p-4">
+                      <div className="mt-4 flex min-h-24 items-center justify-center rounded-xl border border-line bg-gradient-to-br from-ink/50 to-panel/30 p-4 transition-colors group-hover:border-warm/20">
                         <ItemPreview item={item} handle={session?.handle ?? 'you'} />
                       </div>
 
@@ -212,12 +290,10 @@ export function Store() {
 
                       <div className="mt-4 flex items-center justify-between gap-2 border-t border-line pt-4">
                         {owned ? (
-                          <span className="text-xs font-semibold text-mute">{item.kind} slot</span>
+                          <span className="text-xs font-semibold text-mute">{KIND_LABEL[item.kind]} slot</span>
                         ) : (
                           <span className="flex items-center gap-1.5">
-                            {item.priceSparks > 0 && (
-                              <CurrencyBadge kind="sparks" value={item.priceSparks} />
-                            )}
+                            {item.priceSparks > 0 && <CurrencyBadge kind="sparks" value={item.priceSparks} />}
                             {item.priceDiamonds > 0 && (
                               <CurrencyBadge kind="diamonds" value={item.priceDiamonds} />
                             )}
@@ -234,7 +310,7 @@ export function Store() {
                         ) : equipped ? (
                           <button
                             type="button"
-                            onClick={() => void remove(item.kind, item.name)}
+                            onClick={() => setPending({ action: 'remove', item })}
                             disabled={busy !== null}
                             className="rounded-lg border border-line px-3 py-2 text-xs font-semibold text-mute transition-colors hover:bg-raise hover:text-fg disabled:opacity-40"
                           >
@@ -243,25 +319,25 @@ export function Store() {
                         ) : owned ? (
                           <button
                             type="button"
-                            onClick={() => void equip(item)}
+                            onClick={() => setPending({ action: 'equip', item })}
                             disabled={busy !== null}
-                            className="rounded-lg bg-warm px-3 py-2 text-xs font-bold text-warm-ink disabled:opacity-40"
+                            className="rounded-lg bg-warm px-3 py-2 text-xs font-bold text-warm-ink transition-transform active:scale-[0.98] disabled:opacity-40"
                           >
                             {working ? 'Equipping…' : 'Equip'}
                           </button>
                         ) : (
                           <button
                             type="button"
-                            onClick={() => void buy(item)}
+                            onClick={() => setPending({ action: 'buy', item })}
                             disabled={busy !== null || !canAfford}
                             title={canAfford ? undefined : 'Not enough sparks or diamonds'}
-                            className="rounded-lg bg-warm px-3 py-2 text-xs font-bold text-warm-ink disabled:cursor-not-allowed disabled:opacity-40"
+                            className="rounded-lg bg-warm px-3 py-2 text-xs font-bold text-warm-ink transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
                           >
                             {working ? 'Buying…' : canAfford ? 'Buy' : 'Need more'}
                           </button>
                         )}
                       </div>
-                    </article>
+                    </motion.article>
                   )
                 })}
               </div>
@@ -273,6 +349,130 @@ export function Store() {
           )}
         </div>
       </main>
+
+      <ConfirmDialog
+        open={pending !== null}
+        title={
+          pending?.action === 'buy'
+            ? `Unlock ${pending.item.name}?`
+            : pending?.action === 'equip'
+              ? `Equip ${pending.item.name}?`
+              : `Remove ${pending?.item.name ?? 'item'}?`
+        }
+        description={
+          pending?.action === 'buy'
+            ? 'Permanent cosmetic. Your wallet updates immediately.'
+            : pending?.action === 'equip'
+              ? 'This changes how you appear across the arena.'
+              : 'You keep the item in your collection and can equip it again later.'
+        }
+        confirmLabel={
+          busy
+            ? 'Processing…'
+            : pending?.action === 'buy'
+              ? 'Confirm purchase'
+              : pending?.action === 'equip'
+                ? 'Equip item'
+                : 'Remove item'
+        }
+        tone={pending?.action === 'remove' ? 'danger' : 'warm'}
+        busy={busy !== null}
+        icon={
+          pending?.action === 'buy' ? (
+            <ShoppingBag className="h-5 w-5" />
+          ) : pending?.action === 'equip' ? (
+            <CheckCircle2 className="h-5 w-5" />
+          ) : (
+            <AlertTriangle className="h-5 w-5" />
+          )
+        }
+        onConfirm={() => void runAction()}
+        onClose={() => {
+          if (!busy) setPending(null)
+        }}
+      >
+        {pending && (
+          <div className="rounded-xl border border-line bg-ink/30 p-4">
+            <div className="flex items-center gap-3">
+              <div className="flex min-w-0 flex-1 items-center justify-center rounded-lg border border-line bg-panel/50 px-3 py-4">
+                <ItemPreview item={pending.item} handle={session?.handle ?? 'you'} />
+              </div>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-fg">{pending.item.name}</p>
+                <p className="mt-0.5 text-xs text-mute">
+                  {pending.item.rarity} · {KIND_LABEL[pending.item.kind]}
+                </p>
+              </div>
+            </div>
+
+            {pending.action === 'buy' ? (
+              <div className="mt-4 space-y-2 border-t border-line pt-3 text-xs">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-mute">Price</span>
+                  <span className="flex items-center gap-1.5">
+                    {pending.item.priceSparks > 0 && (
+                      <CurrencyBadge kind="sparks" value={pending.item.priceSparks} />
+                    )}
+                    {pending.item.priceDiamonds > 0 && (
+                      <CurrencyBadge kind="diamonds" value={pending.item.priceDiamonds} />
+                    )}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-mute">After purchase</span>
+                  <span className="flex items-center gap-1.5">
+                    <CurrencyBadge kind="sparks" value={Math.max(0, nextSparks)} />
+                    <CurrencyBadge kind="diamonds" value={Math.max(0, nextDiamonds)} />
+                  </span>
+                </div>
+              </div>
+            ) : pending.action === 'equip' ? (
+              <p className="mt-3 border-t border-line pt-3 text-xs text-mute">
+                {equippedName && equippedName !== pending.item.name
+                  ? `Replaces ${equippedName} in the ${KIND_LABEL[pending.item.kind].toLowerCase()} slot.`
+                  : `Fills the ${KIND_LABEL[pending.item.kind].toLowerCase()} slot.`}
+              </p>
+            ) : (
+              <p className="mt-3 border-t border-line pt-3 text-xs text-mute">
+                Your profile will show the empty slot until you equip something else.
+              </p>
+            )}
+          </div>
+        )}
+      </ConfirmDialog>
+
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            key={`${toast.tone}:${toast.message}`}
+            role="status"
+            initial={reduce ? false : { opacity: 0, y: 12, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.98 }}
+            transition={{ duration: reduce ? 0 : 0.2 }}
+            className={`fixed bottom-4 left-4 right-4 z-[90] flex items-start gap-3 rounded-xl border px-4 py-3 shadow-2xl shadow-black/40 sm:bottom-5 sm:left-auto sm:right-5 sm:max-w-sm ${
+              toast.tone === 'ok'
+                ? 'border-ok/35 bg-[#0d1f17] text-ok'
+                : 'border-err/35 bg-[#241010] text-err'
+            }`}
+          >
+            {toast.tone === 'ok' ? (
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+            ) : (
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            )}
+            <p className="min-w-0 flex-1 text-sm font-semibold">{toast.message}</p>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              aria-label="Dismiss notification"
+              className="grid h-6 w-6 shrink-0 place-items-center rounded-md opacity-70 transition-colors hover:bg-white/10"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </AppFrame>
   )
 }
@@ -302,7 +502,9 @@ function ItemPreview({ item, handle }: { item: StoreItem; handle: string }) {
   }
 
   return (
-    <span className={`grid h-14 w-14 place-items-center rounded-full bg-warm text-sm font-black text-warm-ink ${frameRingClass(item.value)}`}>
+    <span
+      className={`grid h-14 w-14 place-items-center rounded-full bg-warm text-sm font-black text-warm-ink ${frameRingClass(item.value)}`}
+    >
       {handle.slice(0, 2).toUpperCase()}
     </span>
   )

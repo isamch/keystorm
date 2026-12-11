@@ -10,7 +10,7 @@ import { AccountGate } from '@/components/auth/account-gate'
 import { AppFrame } from '@/components/AppFrame'
 import { TypingStage } from '@/components/play/TypingStage'
 import { useTyping, type RunStats } from '@/hooks/use-typing'
-import { playFinishSound, playLoseSound } from '@/lib/sound'
+import { playCountdownSound, playFinishSound, playJoinSound, playLoseSound } from '@/lib/sound'
 import { useLastRun } from '@/app/providers'
 import { useSession } from '@/lib/session'
 import {
@@ -126,6 +126,11 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
     const id = window.setTimeout(() => setCount((c) => c - 1), 800)
     return () => window.clearTimeout(id)
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, count])
+
+  useEffect(() => {
+    if (phase !== 'countdown' || count < 0 || count > 3) return
+    playCountdownSound(count)
   }, [phase, count])
 
   useEffect(() => {
@@ -268,6 +273,7 @@ export function BattleArena({ forceLobby = false }: { forceLobby?: boolean }) {
       router.push('/play/battle-royale')
       return
     }
+    playJoinSound()
     doneRef.current = false
     raceStartRef.current = null
     setRound(0)

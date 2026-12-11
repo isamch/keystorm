@@ -338,7 +338,7 @@ export function TopBar({ quiet = false, guest = false }: Props) {
                 }}
                 aria-label={soundOn ? 'Mute sounds' : 'Enable sounds'}
                 title={soundOn ? 'Mute sounds' : 'Enable sounds'}
-                className="grid h-9 w-9 place-items-center rounded-lg border border-line text-mute transition-colors hover:text-fg"
+                className="relative grid h-9 w-9 place-items-center rounded-lg border border-line text-mute transition-colors after:absolute after:-inset-1 after:content-[''] hover:text-fg"
               >
                 {soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
               </button>
@@ -355,7 +355,7 @@ export function TopBar({ quiet = false, guest = false }: Props) {
                       aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
                       aria-haspopup="menu"
                       aria-expanded={notifOpen}
-                      className="relative grid h-9 w-9 place-items-center rounded-lg border border-line text-mute transition-colors hover:text-fg"
+                      className="relative grid h-9 w-9 place-items-center rounded-lg border border-line text-mute transition-colors after:absolute after:-inset-1 after:content-[''] hover:text-fg"
                     >
                       <Bell className="h-4 w-4" />
                       {unread > 0 && (
@@ -369,7 +369,7 @@ export function TopBar({ quiet = false, guest = false }: Props) {
                       <div
                         role="menu"
                         aria-label="Notifications"
-                        className="absolute right-0 top-11 z-50 w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-line bg-ink/95 shadow-2xl shadow-black/40 backdrop-blur-xl"
+                        className="fixed left-4 right-4 top-16 z-50 overflow-hidden rounded-xl border border-line bg-ink/95 shadow-2xl shadow-black/40 backdrop-blur-xl sm:absolute sm:left-auto sm:right-0 sm:top-11 sm:w-[min(20rem,calc(100vw-2rem))]"
                       >
                         <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2.5">
                           <p className="text-sm font-bold">
@@ -422,7 +422,7 @@ export function TopBar({ quiet = false, guest = false }: Props) {
                         setPlayOpen(false)
                         setAccountOpen((value) => !value)
                       }}
-                      className="grid h-8 w-8 place-items-center rounded-full bg-warm text-[10px] font-bold text-warm-ink transition-transform active:scale-95"
+                      className="relative grid h-8 w-8 place-items-center rounded-full bg-warm text-[10px] font-bold text-warm-ink transition-transform after:absolute after:-inset-1.5 after:content-[''] active:scale-95"
                       aria-label="Account menu"
                       aria-haspopup="menu"
                       aria-expanded={accountOpen}
@@ -510,7 +510,7 @@ export function TopBar({ quiet = false, guest = false }: Props) {
             }}
             aria-label={open ? 'Close menu' : 'Open menu'}
             aria-expanded={open}
-            className="grid h-9 w-9 place-items-center rounded-lg border border-line text-mute transition-colors hover:text-fg md:hidden"
+            className="relative grid h-9 w-9 place-items-center rounded-lg border border-line text-mute transition-colors after:absolute after:-inset-1 after:content-[''] hover:text-fg md:hidden"
           >
             {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
@@ -518,7 +518,7 @@ export function TopBar({ quiet = false, guest = false }: Props) {
       </div>
 
       {open && (
-        <div className="border-t border-line bg-ink/95 px-4 py-3 backdrop-blur-xl md:hidden">
+        <div className="max-h-[calc(100dvh-3.5rem)] overflow-y-auto border-t border-line bg-ink/95 px-4 py-3 backdrop-blur-xl md:hidden">
           <nav className="mx-auto flex w-full max-w-6xl flex-col gap-1" aria-label="Mobile">
             {NAV.map((item) => {
               const active = pathname === item.match || pathname.startsWith(`${item.match}/`)

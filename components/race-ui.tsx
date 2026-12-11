@@ -1,6 +1,9 @@
 'use client'
 
+import { useEffect } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
+
+import { playCountdownSound } from '@/lib/sound'
 
 export type RaceSide = {
   handle: string
@@ -33,6 +36,12 @@ export function RacePlayer({ handle, flag, division, rating, tone, alignEnd, com
 
 export function RaceCountdown({ count, me, rivals }: { count: number; me: RaceSide; rivals: RaceSide[] }) {
   const compact = rivals.length > 2
+
+  useEffect(() => {
+    if (count < 0 || count > 3) return
+    playCountdownSound(count)
+  }, [count])
+
   return (
     <div className="mx-auto grid w-full max-w-5xl flex-1 grid-cols-1 items-center gap-10 px-5 py-12 sm:px-8 md:grid-cols-[1fr_auto_1fr]">
       <RacePlayer {...me} compact={compact} />
