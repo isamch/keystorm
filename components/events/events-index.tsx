@@ -122,7 +122,7 @@ export function EventsIndex({ initialFeed = null }: { initialFeed?: EventFeed | 
     const load = () => {
       void fetchPlatformEvents(60).then((next) => {
         if (!active) return
-        setFeed(next)
+        setFeed((current) => next ?? current)
         setLoading(false)
       })
     }

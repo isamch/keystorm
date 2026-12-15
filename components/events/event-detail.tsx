@@ -66,8 +66,8 @@ export function EventDetailView({
     let active = true
     const load = () => {
       void fetchPlatformEvent(slug).then((next) => {
-        if (!active || (!next && initialDetail)) return
-        setDetail(next)
+        if (!active) return
+        setDetail((current) => next ?? current)
         setLoading(false)
       })
     }

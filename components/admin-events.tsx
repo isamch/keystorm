@@ -208,8 +208,10 @@ export function EventsPane() {
       setError(result.error)
       return
     }
+    const created = !draft.id
     setDraft(null)
-    setNotice(draft.id ? 'Event updated.' : 'Event created.')
+    if (created) reset()
+    setNotice(created ? 'Event created.' : 'Event updated.')
     refresh()
   }
 

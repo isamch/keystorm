@@ -1,3 +1,5 @@
+import { cache } from 'react'
+
 import { getSupabaseServerClient } from '@/lib/supabase/server'
 import { isSupabaseConfigured } from '@/lib/supabase/config'
 import type { EventDetail, EventFeed, EventKind, EventStatus, EventTheme, PlatformEvent } from '@/lib/events'
@@ -48,7 +50,7 @@ function normalizeEvent(row: EventRow): PlatformEvent {
   }
 }
 
-export async function getPlatformEventsServer(limit = 30): Promise<EventFeed | null> {
+export const getPlatformEventsServer = cache(async (limit = 30): Promise<EventFeed | null> => {
   if (!isSupabaseConfigured()) return null
 
   try {
@@ -64,9 +66,9 @@ export async function getPlatformEventsServer(limit = 30): Promise<EventFeed | n
   } catch {
     return null
   }
-}
+})
 
-export async function getPlatformEventServer(slug: string): Promise<EventDetail | null> {
+export const getPlatformEventServer = cache(async (slug: string): Promise<EventDetail | null> => {
   if (!isSupabaseConfigured()) return null
 
   try {
@@ -82,4 +84,4 @@ export async function getPlatformEventServer(slug: string): Promise<EventDetail 
   } catch {
     return null
   }
-}
+})
