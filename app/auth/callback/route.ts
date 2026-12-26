@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server'
 
 import { safeNextPath } from '@/lib/safe-redirect'
+import { publicOrigin } from '@/lib/site'
 import { isSupabaseConfigured } from '@/lib/supabase/config'
 import { getSupabaseServerClient } from '@/lib/supabase/server'
 
 export async function GET(request: Request) {
-  const { searchParams, origin } = new URL(request.url)
+  const { searchParams } = new URL(request.url)
+  const origin = publicOrigin(request)
   const code = searchParams.get('code')
   const next = safeNextPath(searchParams.get('next'))
 

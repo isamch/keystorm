@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { type NextRequest, NextResponse } from 'next/server'
 
 import { safeNextPath } from '../safe-redirect'
+import { publicOrigin } from '../site'
 import { isSupabaseConfigured, supabaseConfig } from './config'
 
 export async function updateSupabaseSession(request: NextRequest) {
@@ -38,11 +39,10 @@ export async function updateSupabaseSession(request: NextRequest) {
     path.startsWith('/play/rooms/') ||
     path === '/play/battle-royale' ||
     isHumanDuel
+  const origin = publicOrigin(request)
 
   if (isAccountOnly && !user) {
-    const redirect = request.nextUrl.clone()
-    redirect.pathname = '/login'
-    redirect.search = ''
+    const redirect = new URL('/login', origin)
     redirect.searchParams.set('next', `${path}${request.nextUrl.search}`)
     return NextResponse.redirect(redirect)
   }
@@ -54,10 +54,7 @@ export async function updateSupabaseSession(request: NextRequest) {
   }
 
   if (user && profile?.status === 'suspended' && !isSuspendedPage) {
-    const redirect = request.nextUrl.clone()
-    redirect.pathname = '/suspended'
-    redirect.search = ''
-    return NextResponse.redirect(redirect)
+    return NextResponse.redirect(new URL('/suspended', origin))
   }
 
   const isMaintenancePage = path === '/maintenance'
@@ -77,9 +74,7 @@ export async function updateSupabaseSession(request: NextRequest) {
     !isAuth &&
     !isStaff
   ) {
-    const redirect = request.nextUrl.clone()
-    redirect.pathname = '/maintenance'
-    redirect.search = ''
+    const redirect = new URL('/maintenance', origin)
     return NextResponse.redirect(redirect)
   }
 
@@ -97,38 +92,26 @@ export async function updateSupabaseSession(request: NextRequest) {
   }
   const flag = flagForPath()
   if (settingsData && flag && settings.flags && settings.flags[flag] === false && !isStaff) {
-    const redirect = request.nextUrl.clone()
-    redirect.pathname = '/play'
-    redirect.search = ''
+    const redirect = new URL('/play', origin)
     redirect.searchParams.set('disabled', flag)
     return NextResponse.redirect(redirect)
   }
 
   if (isAdmin) {
     if (!user) {
-      const redirect = request.nextUrl.clone()
-      redirect.pathname = '/login'
-      redirect.search = ''
+      const redirect = new URL('/login', origin)
       redirect.searchParams.set('next', `${path}${request.nextUrl.search}`)
       return NextResponse.redirect(redirect)
     }
 
     if (!profile || (profile.role !== 'owner' && profile.role !== 'admin')) {
-      const redirect = request.nextUrl.clone()
-      redirect.pathname = '/play'
-      redirect.search = '?denied=admin'
-      return NextResponse.redirect(redirect)
+      return NextResponse.redirect(new URL('/play?denied=admin', origin))
     }
   }
 
   if (isAuth && user) {
     const nextParam = safeNextPath(request.nextUrl.searchParams.get('next'))
-    const redirect = request.nextUrl.clone()
-    const parsed = new URL(nextParam, request.nextUrl.origin)
-    redirect.pathname = parsed.pathname
-    redirect.search = parsed.search
-    redirect.hash = parsed.hash
-    return NextResponse.redirect(redirect)
+    return NextResponse.redirect(new URL(nextParam, origin))
   }
 
   return response
